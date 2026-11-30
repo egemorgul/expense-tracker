@@ -179,4 +179,39 @@ final class BudgetTests: XCTestCase {
 
         XCTAssertEqual(BudgetSnapshot.load(from: defaults), snapshot)
     }
+
+    // MARK: Bills
+
+    func testUnpaidBillsInThePeriodAreKeptAsideFromTheDailyBudget() throws {
+        let plan = BudgetPlan(amount: 300, start: date(2026, 9, 1), end: date(2026, 9, 30))
+        let bills = [
+            spent(60, on: date(2026, 9, 20)),
+            spent(30, on: date(2026, 8, 28)),
+            spent(500, on: date(2026, 10, 5)),
+        ]
+
+        guard case .active(let day) = plan.status(spending: [], bills: bills, at: date(2026, 9, 1), calendar: calendar) else {
+            return XCTFail("Budget isn't active")
+        }
+
+        XCTAssertEqual(day.billsDue, 90, "Overdue bills count, and ones due after the period don't")
+        XCTAssertEqual(day.dailyBudget, 7)
+        XCTAssertEqual(day.spent, 0, "Bills aren't spending until they're paid")
+    }
+
+    func testWidgetCopyHoldsTheBillsOnlyWithABudget() {
+        let plan = BudgetPlan(amount: 1000, start: date(2026, 9, 1), end: nil)
+        let bill = Bill(amount: 60, categoryName: "Bills", note: "Gas", account: .main, dueDate: date(2026, 9, 17), repeatsMonthly: false, remindsMe: false)
+
+        XCTAssertEqual(BudgetSnapshot(plan: plan, expenses: [], bills: [bill], at: date(2026, 9, 2)).bills, [spent(60, on: date(2026, 9, 17))])
+        XCTAssertEqual(BudgetSnapshot(plan: nil, expenses: [], bills: [bill], at: date(2026, 9, 2)).bills, [])
+    }
+
+    func testWidgetCopySavedBeforeBillsStillLoads() throws {
+        let old = #"{"plan":{"amount":300,"start":0},"spending":[{"date":0,"amount":5}]}"#
+        let snapshot = try JSONDecoder().decode(BudgetSnapshot.self, from: Data(old.utf8))
+
+        XCTAssertEqual(snapshot.spending.map(\.amount), [5])
+        XCTAssertEqual(snapshot.bills, [])
+    }
 }

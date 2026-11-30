@@ -1,9 +1,9 @@
 import SwiftData
 import SwiftUI
 
-/// Deletes an expense or a balance entry and offers to put it back for a few seconds. The offer
-/// rebuilds the deleted item from its backup record, rather than going through an `UndoManager`,
-/// which would undo whatever changed last.
+/// Deletes an expense, a balance entry or a bill, or pays a bill, and offers to undo it for a few
+/// seconds. The offer rebuilds what was deleted from its backup record, rather than going through an
+/// `UndoManager`, which would undo whatever changed last.
 struct UndoableDelete {
     /// Set by `ContentView`, which shows the offer with `undoBanner`.
     var offer: (UndoOffer) -> Void = { _ in }
@@ -23,6 +23,29 @@ struct UndoableDelete {
             "Income deleted"
         }
         delete(entry, message: message, restore: record.makeEntry)
+    }
+
+    func callAsFunction(_ bill: Bill) {
+        let record = Backup.BillRecord(bill)
+        delete(bill, message: "Bill deleted") { try? record.makeBill() }
+    }
+
+    /// Adds the bill's expense, dated `date`. Undo takes the expense away and puts the bill back as it was.
+    func pay(_ bill: Bill, at date: Date = .now) {
+        guard let context = bill.modelContext else { return }
+        let record = Backup.BillRecord(bill)
+        let expense = bill.pay(in: context, at: date)
+        guard (try? context.saveNow()) != nil else { return }
+        offer(UndoOffer(message: "\(record.note.isEmpty ? record.categoryName : record.note) paid") {
+            if !expense.isDeleted { context.delete(expense) }
+            // A paid one-off bill is gone, so it's rebuilt. Its properties can't be read any more.
+            if record.repeatsMonthly, !bill.isDeleted {
+                bill.paidCount = record.paidCount
+            } else if let restored = try? record.makeBill() {
+                context.insert(restored)
+            }
+            try? context.saveNow()
+        })
     }
 
     /// A delete that can't be saved is rolled back, so the row comes back on its own.

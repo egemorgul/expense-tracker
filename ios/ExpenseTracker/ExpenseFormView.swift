@@ -54,14 +54,7 @@ struct ExpenseFormView: View {
                 }
 
                 Section("Category") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-                        ForEach(categories) { category in
-                            CategoryChip(category: category, isSelected: category.name == categoryName) {
-                                categoryName = category.name
-                            }
-                        }
-                    }
-                    .padding(.vertical, 4)
+                    CategoryPicker(categories: categories, selection: $categoryName)
                 }
                 .ledgerRows()
 
@@ -145,6 +138,23 @@ struct ExpenseFormView: View {
         hasSaved = true
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         dismiss()
+    }
+}
+
+/// The categories as a grid of chips, for the expense and bill forms.
+struct CategoryPicker: View {
+    let categories: [ExpenseCategory]
+    @Binding var selection: String
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+            ForEach(categories) { category in
+                CategoryChip(category: category, isSelected: category.name == selection) {
+                    selection = category.name
+                }
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 

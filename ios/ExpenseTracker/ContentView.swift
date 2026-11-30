@@ -11,6 +11,7 @@ struct ContentView: View {
     @Query private var balanceEntries: [BalanceEntry]
     /// There's at most one, sorted so that `first` would always pick the same one regardless.
     @Query(sort: \Budget.startDate) private var budgets: [Budget]
+    @Query private var bills: [Bill]
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
     /// Moves on when the day changes, so the budget gets each new day's figure.
@@ -29,13 +30,14 @@ struct ContentView: View {
         let addExpense = { isAddingExpense = true }
         let editExpense = { (expense: Expense) in expenseBeingEdited = EditRequest(expense) }
         let budget = budgets.first
-        let budgetSnapshot = BudgetSnapshot(plan: budget?.plan, expenses: expenses, at: now)
+        let budgetSnapshot = BudgetSnapshot(plan: budget?.plan, expenses: expenses, bills: bills, at: now)
 
         TabView(selection: $tab) {
             HomeView(
                 expenses: expenses,
                 categoriesByName: categoriesByName,
                 balances: balances,
+                bills: bills.byDueDate,
                 today: now,
                 budget: budget,
                 budgetStatus: budgetSnapshot.status(at: now),
@@ -88,6 +90,9 @@ struct ContentView: View {
         .task(id: budgetSnapshot) {
             budgetSnapshot.publish()
         }
+        .task(id: bills.reminders) {
+            await BillReminders.schedule(bills.reminders)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             now = .now
         }
@@ -130,10 +135,14 @@ private struct HomeView: View {
     @State private var isMovingMoney = false
     @State private var isShowingHistory = false
     @State private var isEditingBudget = false
+    @State private var isAddingBill = false
+    @State private var billBeingEdited: EditRequest<Bill>?
 
     let expenses: [Expense]
     let categoriesByName: [String: ExpenseCategory]
     let balances: Balances
+    /// Soonest first.
+    let bills: [Bill]
     let today: Date
     let budget: Budget?
     /// Nil when there's no budget.
@@ -161,6 +170,7 @@ private struct HomeView: View {
                 Section {
                     MainBalanceCard(
                         balance: balances[.main],
+                        billsDue: bills.total(from: .main),
                         showHistory: { isShowingHistory = true },
                         addMoney: { isAddingMoney = true },
                         moveMoney: { isMovingMoney = true }
@@ -183,6 +193,40 @@ private struct HomeView: View {
                     }
                     .ledgerRows()
                 }
+
+                Section {
+                    if bills.isEmpty {
+                        Button {
+                            isAddingBill = true
+                        } label: {
+                            Label("Add a bill to pay later", systemImage: "calendar.badge.clock")
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(Color.brand)
+                        }
+                    }
+                    ForEach(bills) { bill in
+                        BillRow(bill: bill, category: categoriesByName[bill.categoryName], today: today) {
+                            delete.pay(bill)
+                        }
+                        .editDeleteSwipeActions(
+                            edit: { billBeingEdited = EditRequest(bill) },
+                            delete: { delete(bill) }
+                        )
+                    }
+                } header: {
+                    if !bills.isEmpty {
+                        HStack {
+                            Text("Upcoming")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.ink)
+                            Spacer()
+                            Button("Add bill") { isAddingBill = true }
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .textCase(nil)
+                    }
+                }
+                .ledgerRows()
 
                 Section {
                     if let budgetStatus {
@@ -272,12 +316,22 @@ private struct HomeView: View {
                 BudgetFormView(editing: budget)
                     .ledgerSheet()
             }
+            .sheet(isPresented: $isAddingBill) {
+                BillFormView()
+                    .ledgerSheet()
+            }
+            .sheet(item: $billBeingEdited) { request in
+                BillFormView(editing: request.model)
+                    .ledgerSheet()
+            }
         }
     }
 }
 
 private struct MainBalanceCard: View {
     let balance: Decimal
+    /// The next payment of each unpaid bill paid from the main balance.
+    let billsDue: Decimal
     let showHistory: () -> Void
     let addMoney: () -> Void
     let moveMoney: () -> Void
@@ -316,6 +370,12 @@ private struct MainBalanceCard: View {
                     .lineLimit(1)
                     .contentTransition(.numericText())
                     .animation(.default, value: balance)
+                if billsDue > 0 {
+                    let after = balance - billsDue
+                    Text("\(after.euros) after upcoming bills")
+                        .font(.subheadline)
+                        .foregroundStyle(after < 0 ? Color.negative : Color.inkSecondary)
+                }
             }
             HStack(spacing: 10) {
                 CardButton(title: "Add money", systemImage: "plus", action: addMoney)

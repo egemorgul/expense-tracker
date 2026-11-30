@@ -62,6 +62,11 @@ private struct ActiveBudget: View {
             Text(day.spentToday > 0 ? "\(day.spentToday.euros) spent of today's \(day.dailyBudget.euros)" : "Nothing spent yet today")
                 .font(.caption)
                 .foregroundStyle(Color.inkSecondary)
+            if day.billsDue > 0 {
+                Text("\(day.billsDue.euros) kept aside for bills")
+                    .font(.caption)
+                    .foregroundStyle(Color.inkSecondary)
+            }
 
             ProgressView(value: day.spentFraction)
                 .tint(day.left < 0 ? Color.negative : Color.brand)

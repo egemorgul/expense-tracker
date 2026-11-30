@@ -6,8 +6,8 @@ import UniformTypeIdentifiers
 /// the only copy. Each record keeps the model's stored values as they are, so `restore` rebuilds the
 /// store from it. Amounts are written as exact decimal strings, and dates to the second.
 struct Backup: Codable, Equatable {
-    /// 1 had no category budgets or recurring expenses, and reads as having none.
-    static let currentVersion = 2
+    /// 1 had no category budgets or recurring expenses, and 2 had no bills. Both read as having none.
+    static let currentVersion = 3
 
     struct CategoryRecord: Codable, Equatable {
         let name: String
@@ -52,6 +52,17 @@ struct Backup: Codable, Equatable {
         let addedCount: Int
     }
 
+    struct BillRecord: Codable, Equatable {
+        let amount: String
+        let categoryName: String
+        let note: String
+        let accountName: String
+        let firstDueDate: Date
+        let paidCount: Int
+        let repeatsMonthly: Bool
+        let remindsMe: Bool
+    }
+
     enum RestoreError: LocalizedError {
         case newerVersion
         case unreadableAmount
@@ -73,6 +84,7 @@ struct Backup: Codable, Equatable {
     let balanceEntries: [BalanceEntryRecord]
     let budgets: [BudgetRecord]
     let recurringExpenses: [RecurringExpenseRecord]
+    let bills: [BillRecord]
 
     /// Includes changes the context hasn't saved yet.
     init(context: ModelContext, at date: Date = .now) throws {
@@ -84,6 +96,7 @@ struct Backup: Codable, Equatable {
         budgets = try context.fetch(FetchDescriptor<Budget>(sortBy: [SortDescriptor(\.startDate)])).map(BudgetRecord.init)
         recurringExpenses = try context.fetch(FetchDescriptor<RecurringExpense>(sortBy: [SortDescriptor(\.startDate)]))
             .map(RecurringExpenseRecord.init)
+        bills = try context.fetch(FetchDescriptor<Bill>(sortBy: [SortDescriptor(\.firstDueDate)])).map(BillRecord.init)
     }
 
     init(json: Data) throws {
@@ -101,6 +114,7 @@ struct Backup: Codable, Equatable {
         balanceEntries = try container.decode([BalanceEntryRecord].self, forKey: .balanceEntries)
         budgets = try container.decode([BudgetRecord].self, forKey: .budgets)
         recurringExpenses = try container.decodeIfPresent([RecurringExpenseRecord].self, forKey: .recurringExpenses) ?? []
+        bills = try container.decodeIfPresent([BillRecord].self, forKey: .bills) ?? []
     }
 
     func json() throws -> Data {
@@ -125,6 +139,7 @@ struct Backup: Codable, Equatable {
             count(categories.count, "category", "categories"),
         ]
         if !recurringExpenses.isEmpty { parts.append(count(recurringExpenses.count, "recurring expense", "recurring expenses")) }
+        if !bills.isEmpty { parts.append(count(bills.count, "bill", "bills")) }
         if !budgets.isEmpty { parts.append("a budget") }
         return "Saved \(exportedAt.formatted(date: .abbreviated, time: .shortened)), with \(parts.formatted(.list(type: .and)))."
     }
@@ -145,6 +160,7 @@ struct Backup: Codable, Equatable {
         }
         let newBudgets = try budgets.map { try $0.makeBudget() }
         let newRecurring = try recurringExpenses.map { try $0.makeRecurringExpense() }
+        let newBills = try bills.map { try $0.makeBill() }
 
         do {
             try context.fetch(FetchDescriptor<ExpenseCategory>()).forEach(context.delete)
@@ -152,12 +168,14 @@ struct Backup: Codable, Equatable {
             try context.fetch(FetchDescriptor<BalanceEntry>()).forEach(context.delete)
             try context.fetch(FetchDescriptor<Budget>()).forEach(context.delete)
             try context.fetch(FetchDescriptor<RecurringExpense>()).forEach(context.delete)
+            try context.fetch(FetchDescriptor<Bill>()).forEach(context.delete)
 
             newCategories.forEach(context.insert)
             newExpenses.forEach(context.insert)
             newEntries.forEach(context.insert)
             newBudgets.forEach(context.insert)
             newRecurring.forEach(context.insert)
+            newBills.forEach(context.insert)
             try context.saveNow()
         } catch {
             context.rollback()
@@ -254,6 +272,29 @@ extension Backup.RecurringExpenseRecord {
         recurring.accountName = accountName
         recurring.addedCount = addedCount
         return recurring
+    }
+}
+
+extension Backup.BillRecord {
+    init(_ bill: Bill) {
+        self.init(
+            amount: "\(bill.amount)",
+            categoryName: bill.categoryName,
+            note: bill.note,
+            accountName: bill.accountName,
+            firstDueDate: bill.firstDueDate,
+            paidCount: bill.paidCount,
+            repeatsMonthly: bill.repeatsMonthly,
+            remindsMe: bill.remindsMe
+        )
+    }
+
+    func makeBill() throws -> Bill {
+        guard let amount = Decimal(recordAmount: amount) else { throw Backup.RestoreError.unreadableAmount }
+        let bill = Bill(amount: amount, categoryName: categoryName, note: note, account: .main, dueDate: firstDueDate, repeatsMonthly: repeatsMonthly, remindsMe: remindsMe)
+        bill.accountName = accountName
+        bill.paidCount = paidCount
+        return bill
     }
 }
 
