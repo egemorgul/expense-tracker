@@ -34,10 +34,11 @@ struct ActivityView: View {
     let editIncome: (BalanceEntry) -> Void
 
     var body: some View {
-        let isSearching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        let search = TransactionSearch(query)
+        let isSearching = !search.isEmpty
         // A search looks through everything, whatever the period.
         let transactions = isSearching
-            ? MoneyTransaction.all(entries: entries, expenses: expenses).filter { $0.matches(query) }
+            ? MoneyTransaction.all(entries: entries, expenses: expenses).filter(search.matches)
             : MoneyTransaction.list(entries: entries, expenses: expenses, from: period.from, to: period.to)
         let shown = transactions.filter(filter.includes)
 

@@ -48,20 +48,41 @@ struct MoneyTransaction: Identifiable {
         return (income + spent).sorted { $0.date > $1.date }
     }
 
+    func matches(_ query: String) -> Bool {
+        TransactionSearch(query).matches(self)
+    }
+}
+
+/// A search typed on the Activity tab. The query is read once here rather than again for every
+/// transaction, since a search runs through all of them on each keystroke.
+struct TransactionSearch {
+    private let text: String
+    private let typedAmount: Decimal?
+    private let amountText: String
+
+    init(_ query: String) {
+        text = query.trimmingCharacters(in: .whitespaces)
+        typedAmount = Decimal(amountInput: text)
+        amountText = text.replacingOccurrences(of: ",", with: ".")
+    }
+
+    var isEmpty: Bool {
+        text.isEmpty
+    }
+
     /// Matches a note, category or account, ignoring case and accents, or an amount typed with either
     /// decimal separator: "12,50" finds 12.50, and "12" finds anything with 12 in its amount.
-    func matches(_ query: String) -> Bool {
-        let query = query.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return true }
-        let amount = abs(signedAmount)
-        if let typed = Decimal(amountInput: query), typed == amount { return true }
-        if "\(amount)".contains(query.replacingOccurrences(of: ",", with: ".")) { return true }
+    func matches(_ transaction: MoneyTransaction) -> Bool {
+        guard !text.isEmpty else { return true }
+        let amount = abs(transaction.signedAmount)
+        if let typedAmount, typedAmount == amount { return true }
+        if "\(amount)".contains(amountText) { return true }
 
-        let words: [String] = switch kind {
+        let words: [String] = switch transaction.kind {
         case .expense(let expense): [expense.note, expense.categoryName, expense.account.title]
         case .income(let entry): ["Income", entry.destination.title]
         }
-        return words.contains { $0.localizedStandardContains(query) }
+        return words.contains { $0.localizedStandardContains(text) }
     }
 }
 
