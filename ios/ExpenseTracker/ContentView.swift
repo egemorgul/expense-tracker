@@ -27,6 +27,7 @@ struct ContentView: View {
     /// There's at most one, sorted so that `first` would always pick the same one regardless.
     @Query(sort: \Budget.startDate) private var budgets: [Budget]
     @Query private var bills: [Bill]
+    @Query(sort: \QuickExpense.order) private var quickExpenses: [QuickExpense]
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
     /// Moves on when the day changes, so the budget gets each new day's figure.
@@ -51,6 +52,7 @@ struct ContentView: View {
                 categoriesByName: categoriesByName,
                 balances: balances,
                 bills: bills.byDueDate,
+                quickExpenses: quickExpenses,
                 today: now,
                 budget: budget,
                 budgetStatus: budgetSnapshot.status(at: now),

@@ -6,8 +6,9 @@ import UniformTypeIdentifiers
 /// the only copy. Each record keeps the model's stored values as they are, so `restore` rebuilds the
 /// store from it. Amounts are written as exact decimal strings, and dates to the second.
 struct Backup: Codable, Equatable {
-    /// 1 had no category budgets or recurring expenses, and 2 had no bills. Both read as having none.
-    static let currentVersion = 3
+    /// 1 had no category budgets or recurring expenses, 2 had no bills, and 3 had no quick adds.
+    /// Each reads as having none.
+    static let currentVersion = 4
 
     struct CategoryRecord: Codable, Equatable {
         let name: String
@@ -63,6 +64,14 @@ struct Backup: Codable, Equatable {
         let remindsMe: Bool
     }
 
+    struct QuickExpenseRecord: Codable, Equatable {
+        let name: String
+        let amount: String
+        let categoryName: String
+        let accountName: String
+        let order: Int
+    }
+
     enum RestoreError: LocalizedError {
         case newerVersion
         case unreadableAmount
@@ -85,6 +94,7 @@ struct Backup: Codable, Equatable {
     let budgets: [BudgetRecord]
     let recurringExpenses: [RecurringExpenseRecord]
     let bills: [BillRecord]
+    let quickExpenses: [QuickExpenseRecord]
 
     /// Includes changes the context hasn't saved yet.
     init(context: ModelContext, at date: Date = .now) throws {
@@ -97,6 +107,7 @@ struct Backup: Codable, Equatable {
         recurringExpenses = try context.fetch(FetchDescriptor<RecurringExpense>(sortBy: [SortDescriptor(\.startDate)]))
             .map(RecurringExpenseRecord.init)
         bills = try context.fetch(FetchDescriptor<Bill>(sortBy: [SortDescriptor(\.firstDueDate)])).map(BillRecord.init)
+        quickExpenses = try context.fetch(FetchDescriptor<QuickExpense>(sortBy: [SortDescriptor(\.order)])).map(QuickExpenseRecord.init)
     }
 
     init(json: Data) throws {
@@ -115,6 +126,7 @@ struct Backup: Codable, Equatable {
         budgets = try container.decode([BudgetRecord].self, forKey: .budgets)
         recurringExpenses = try container.decodeIfPresent([RecurringExpenseRecord].self, forKey: .recurringExpenses) ?? []
         bills = try container.decodeIfPresent([BillRecord].self, forKey: .bills) ?? []
+        quickExpenses = try container.decodeIfPresent([QuickExpenseRecord].self, forKey: .quickExpenses) ?? []
     }
 
     func json() throws -> Data {
@@ -140,6 +152,7 @@ struct Backup: Codable, Equatable {
         ]
         if !recurringExpenses.isEmpty { parts.append(count(recurringExpenses.count, "recurring expense", "recurring expenses")) }
         if !bills.isEmpty { parts.append(count(bills.count, "bill", "bills")) }
+        if !quickExpenses.isEmpty { parts.append(count(quickExpenses.count, "quick add", "quick adds")) }
         if !budgets.isEmpty { parts.append("a budget") }
         return "Saved \(exportedAt.formatted(date: .abbreviated, time: .shortened)), with \(parts.formatted(.list(type: .and)))."
     }
@@ -161,6 +174,7 @@ struct Backup: Codable, Equatable {
         let newBudgets = try budgets.map { try $0.makeBudget() }
         let newRecurring = try recurringExpenses.map { try $0.makeRecurringExpense() }
         let newBills = try bills.map { try $0.makeBill() }
+        let newQuickExpenses = try quickExpenses.map { try $0.makeQuickExpense() }
 
         do {
             try context.fetch(FetchDescriptor<ExpenseCategory>()).forEach(context.delete)
@@ -169,6 +183,7 @@ struct Backup: Codable, Equatable {
             try context.fetch(FetchDescriptor<Budget>()).forEach(context.delete)
             try context.fetch(FetchDescriptor<RecurringExpense>()).forEach(context.delete)
             try context.fetch(FetchDescriptor<Bill>()).forEach(context.delete)
+            try context.fetch(FetchDescriptor<QuickExpense>()).forEach(context.delete)
 
             newCategories.forEach(context.insert)
             newExpenses.forEach(context.insert)
@@ -176,6 +191,7 @@ struct Backup: Codable, Equatable {
             newBudgets.forEach(context.insert)
             newRecurring.forEach(context.insert)
             newBills.forEach(context.insert)
+            newQuickExpenses.forEach(context.insert)
             try context.saveNow()
         } catch {
             context.rollback()
@@ -295,6 +311,19 @@ extension Backup.BillRecord {
         bill.accountName = accountName
         bill.paidCount = paidCount
         return bill
+    }
+}
+
+extension Backup.QuickExpenseRecord {
+    init(_ quick: QuickExpense) {
+        self.init(name: quick.name, amount: "\(quick.amount)", categoryName: quick.categoryName, accountName: quick.accountName, order: quick.order)
+    }
+
+    func makeQuickExpense() throws -> QuickExpense {
+        guard let amount = Decimal(recordAmount: amount) else { throw Backup.RestoreError.unreadableAmount }
+        let quick = QuickExpense(name: name, amount: amount, categoryName: categoryName, account: .main, order: order)
+        quick.accountName = accountName
+        return quick
     }
 }
 

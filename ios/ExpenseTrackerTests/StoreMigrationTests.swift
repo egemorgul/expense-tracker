@@ -377,6 +377,120 @@ private enum StoreV7: VersionedSchema {
     }
 }
 
+/// The store as shipped before quick-add buttons.
+private enum StoreV8: VersionedSchema {
+    static var versionIdentifier = Schema.Version(8, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        [Expense.self, ExpenseCategory.self, BalanceEntry.self, Budget.self, RecurringExpense.self, Bill.self]
+    }
+
+    @Model
+    final class Expense {
+        var amount: Decimal
+        var categoryName: String
+        var note: String
+        var date: Date
+        var accountName: String?
+
+        init(amount: Decimal, categoryName: String, note: String, date: Date, accountName: String?) {
+            self.amount = amount
+            self.categoryName = categoryName
+            self.note = note
+            self.date = date
+            self.accountName = accountName
+        }
+    }
+
+    @Model
+    final class ExpenseCategory {
+        var name: String
+        var icon: String
+        var colorName: String
+        var sortOrder: Int
+        var monthlyBudget: Decimal?
+
+        init(name: String, icon: String, colorName: String, sortOrder: Int, monthlyBudget: Decimal?) {
+            self.name = name
+            self.icon = icon
+            self.colorName = colorName
+            self.sortOrder = sortOrder
+            self.monthlyBudget = monthlyBudget
+        }
+    }
+
+    @Model
+    final class BalanceEntry {
+        var amount: Decimal
+        var sourceName: String?
+        var destinationName: String
+        var date: Date
+        var isStartingBalance: Bool = false
+
+        init(amount: Decimal, sourceName: String?, destinationName: String, date: Date, isStartingBalance: Bool) {
+            self.amount = amount
+            self.sourceName = sourceName
+            self.destinationName = destinationName
+            self.date = date
+            self.isStartingBalance = isStartingBalance
+        }
+    }
+
+    @Model
+    final class Budget {
+        var amount: Decimal
+        var startDate: Date
+        var endDate: Date?
+
+        init(amount: Decimal, startDate: Date, endDate: Date?) {
+            self.amount = amount
+            self.startDate = startDate
+            self.endDate = endDate
+        }
+    }
+
+    @Model
+    final class RecurringExpense {
+        var amount: Decimal
+        var categoryName: String
+        var note: String
+        var accountName: String
+        var startDate: Date
+        var addedCount: Int
+
+        init(amount: Decimal, categoryName: String, note: String, accountName: String, startDate: Date, addedCount: Int) {
+            self.amount = amount
+            self.categoryName = categoryName
+            self.note = note
+            self.accountName = accountName
+            self.startDate = startDate
+            self.addedCount = addedCount
+        }
+    }
+
+    @Model
+    final class Bill {
+        var amount: Decimal
+        var categoryName: String
+        var note: String
+        var accountName: String
+        var firstDueDate: Date
+        var paidCount: Int
+        var repeatsMonthly: Bool
+        var remindsMe: Bool
+
+        init(amount: Decimal, categoryName: String, note: String, accountName: String, firstDueDate: Date, paidCount: Int, repeatsMonthly: Bool, remindsMe: Bool) {
+            self.amount = amount
+            self.categoryName = categoryName
+            self.note = note
+            self.accountName = accountName
+            self.firstDueDate = firstDueDate
+            self.paidCount = paidCount
+            self.repeatsMonthly = repeatsMonthly
+            self.remindsMe = remindsMe
+        }
+    }
+}
+
 final class StoreMigrationTests: XCTestCase {
     private var directory: URL!
     private var storeURL: URL { directory.appending(path: "test.store") }
@@ -651,5 +765,51 @@ final class StoreMigrationTests: XCTestCase {
         XCTAssertEqual(bills.map(Backup.BillRecord.init), [
             .init(amount: "61.2", categoryName: "Bills", note: "Gas", accountName: "cash", firstDueDate: due, paidCount: 2, repeatsMonthly: true, remindsMe: true),
         ])
+    }
+
+    func testExistingDataIsKeptWithNoQuickExpenses() throws {
+        let date = Date(timeIntervalSince1970: 1_790_000_000)
+        do {
+            let old = try ModelContainer(for: Schema(versionedSchema: StoreV8.self), configurations: ModelConfiguration(url: storeURL))
+            let context = ModelContext(old)
+            context.insert(StoreV8.ExpenseCategory(name: "Pets", icon: "pawprint", colorName: "teal", sortOrder: 0, monthlyBudget: 40))
+            context.insert(StoreV8.Expense(amount: 9, categoryName: "Pets", note: "Treats", date: date, accountName: "cash"))
+            context.insert(StoreV8.BalanceEntry(amount: 80, sourceName: nil, destinationName: "spending", date: date, isStartingBalance: true))
+            context.insert(StoreV8.Budget(amount: 300, startDate: date, endDate: nil))
+            context.insert(StoreV8.RecurringExpense(amount: 700, categoryName: "Pets", note: "Rent", accountName: "spending", startDate: date, addedCount: 2))
+            context.insert(StoreV8.Bill(amount: 61, categoryName: "Pets", note: "Vet", accountName: "cash", firstDueDate: date, paidCount: 1, repeatsMonthly: true, remindsMe: false))
+            try context.save()
+        }
+
+        let context = ModelContext(try .forApp(ModelConfiguration(url: storeURL)))
+
+        let expenses = try context.fetch(FetchDescriptor<Expense>())
+        XCTAssertEqual(expenses.map(\.amount), [9])
+        XCTAssertEqual(expenses.map(\.account), [.cash])
+        XCTAssertEqual(try context.fetch(FetchDescriptor<ExpenseCategory>()).map(\.monthlyBudget), [40])
+        XCTAssertEqual(try context.fetch(FetchDescriptor<BalanceEntry>()).map(\.isStartingBalance), [true])
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Budget>()).map(\.amount), [300])
+        XCTAssertEqual(try context.fetch(FetchDescriptor<RecurringExpense>()).map(\.addedCount), [2])
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Bill>()).map(Backup.BillRecord.init), [
+            .init(amount: "61", categoryName: "Pets", note: "Vet", accountName: "cash", firstDueDate: date, paidCount: 1, repeatsMonthly: true, remindsMe: false),
+        ])
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<QuickExpense>()), 0)
+    }
+
+    func testQuickExpenseSurvivesARelaunch() throws {
+        do {
+            let context = ModelContext(try .forApp(ModelConfiguration(url: storeURL)))
+            context.insert(QuickExpense(name: "Lime", amount: Decimal(string: "1.80")!, categoryName: "Transport", account: .cash, order: 2))
+            try context.save()
+        }
+
+        let context = ModelContext(try .forApp(ModelConfiguration(url: storeURL)))
+
+        let quick = try context.fetch(FetchDescriptor<QuickExpense>())
+        XCTAssertEqual(quick.map(\.name), ["Lime"])
+        XCTAssertEqual(quick.map(\.amount), [Decimal(string: "1.8")!])
+        XCTAssertEqual(quick.map(\.categoryName), ["Transport"])
+        XCTAssertEqual(quick.map(\.account), [.cash])
+        XCTAssertEqual(quick.map(\.order), [2])
     }
 }

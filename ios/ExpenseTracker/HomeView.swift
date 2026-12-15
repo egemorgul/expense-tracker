@@ -8,6 +8,8 @@ private enum HomeSheet: Identifiable {
     case editBudget
     case addBill
     case editBill(EditRequest<Bill>)
+    case addQuickExpense
+    case editQuickExpense(EditRequest<QuickExpense>)
 
     var id: String {
         switch self {
@@ -16,22 +18,28 @@ private enum HomeSheet: Identifiable {
         case .editBudget: "editBudget"
         case .addBill: "addBill"
         case .editBill(let request): request.id.uuidString
+        case .addQuickExpense: "addQuickExpense"
+        case .editQuickExpense(let request): request.id.uuidString
         }
     }
 }
 
 struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.undoableDelete) private var undoableDelete
     @AppStorage(BackupReminder.key) private var lastBackupSeconds: Double = 0
     @State private var backupFlow = BackupFlow()
     @State private var isShowingHistory = false
     @State private var sheet: HomeSheet?
+    @State private var saveError: String?
 
     let expenses: [Expense]
     let categoriesByName: [String: ExpenseCategory]
     let balances: Balances
     /// Soonest first.
     let bills: [Bill]
+    /// In their order on Home.
+    let quickExpenses: [QuickExpense]
     let today: Date
     let budget: Budget?
     /// Nil when there's no budget.
@@ -61,6 +69,15 @@ struct HomeView: View {
                     showHistory: { isShowingHistory = true },
                     addMoney: { sheet = .addMoney },
                     moveMoney: { sheet = .moveMoney }
+                )
+
+                QuickExpensesSection(
+                    quickExpenses: quickExpenses,
+                    categoriesByName: categoriesByName,
+                    record: record,
+                    add: { sheet = .addQuickExpense },
+                    edit: { sheet = .editQuickExpense(EditRequest($0)) },
+                    delete: { undoableDelete($0) }
                 )
 
                 if BackupReminder.isDue(lastBackup: lastBackup, hasData: hasData, at: today) {
@@ -119,6 +136,7 @@ struct HomeView: View {
             }
             .addExpenseButton(action: addExpense)
             .backupFlow(backupFlow)
+            .errorAlert("Couldn't save", message: $saveError)
             .sheet(item: $sheet) { sheet in
                 Group {
                     switch sheet {
@@ -132,10 +150,23 @@ struct HomeView: View {
                         BillFormView()
                     case .editBill(let request):
                         BillFormView(editing: request.model)
+                    case .addQuickExpense:
+                        QuickExpenseFormView()
+                    case .editQuickExpense(let request):
+                        QuickExpenseFormView(editing: request.model)
                     }
                 }
                 .ledgerSheet()
             }
+        }
+    }
+
+    private func record(_ quick: QuickExpense) {
+        do {
+            try undoableDelete.record(quick)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        } catch {
+            saveError = error.localizedDescription
         }
     }
 

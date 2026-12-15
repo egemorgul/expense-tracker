@@ -22,10 +22,12 @@ final class BackupTests: XCTestCase {
         context.insert(BalanceEntry(amount: 500, source: nil, destination: .main, date: date(1, 1), isStartingBalance: true))
         context.insert(BalanceEntry(amount: Decimal(string: "80.25")!, source: .main, destination: .savings, date: date(2, 1)))
         context.insert(Budget(plan: BudgetPlan(amount: 900, start: date(3, 1), end: nil)))
+        context.insert(QuickExpense(name: "Cigarettes", amount: 6, categoryName: "Other", account: .main, order: 1))
+        context.insert(QuickExpense(name: "Lime", amount: Decimal(string: "1.80")!, categoryName: "Transport", account: .cash, order: 0))
 
         let backup = try Backup(context: context, at: date(4, 1))
 
-        XCTAssertEqual(backup.version, 3)
+        XCTAssertEqual(backup.version, 4)
         XCTAssertEqual(backup.categories.map(\.name), ["Food", "Transport", "Shopping", "Health", "Entertainment", "Bills", "Other"])
         XCTAssertEqual(backup.expenses, [
             .init(amount: "0.1", categoryName: "Bills", note: "", date: date(3, 1), accountName: "cash"),
@@ -36,6 +38,10 @@ final class BackupTests: XCTestCase {
             .init(amount: "80.25", sourceName: "spending", destinationName: "savings", date: date(2, 1), isStartingBalance: false),
         ])
         XCTAssertEqual(backup.budgets, [.init(amount: "900", startDate: date(3, 1), endDate: nil)])
+        XCTAssertEqual(backup.quickExpenses, [
+            .init(name: "Lime", amount: "1.8", categoryName: "Transport", accountName: "cash", order: 0),
+            .init(name: "Cigarettes", amount: "6", categoryName: "Other", accountName: "spending", order: 1),
+        ])
     }
 
     func testBackupSurvivesTheFileUnchanged() throws {
@@ -68,6 +74,7 @@ final class BackupTests: XCTestCase {
         let gas = Bill(amount: Decimal(string: "61.2")!, categoryName: "Bills", note: "Gas", account: .cash, dueDate: date(4, 17), repeatsMonthly: true, remindsMe: false)
         gas.paidCount = 3
         context.insert(gas)
+        context.insert(QuickExpense(name: "Lime", amount: Decimal(string: "1.80")!, categoryName: "Transport", account: .cash, order: 0))
         try context.save()
     }
 
@@ -80,11 +87,14 @@ final class BackupTests: XCTestCase {
         context.insert(Expense(amount: 99, categoryName: "Other", note: "Added after the backup", date: date(3, 9)))
         try context.fetch(FetchDescriptor<RecurringExpense>()).forEach(context.delete)
         try context.fetch(FetchDescriptor<Bill>()).forEach(context.delete)
+        try context.fetch(FetchDescriptor<QuickExpense>()).forEach(context.delete)
+        context.insert(QuickExpense(name: "Added after the backup", amount: 2, categoryName: "Other", account: .main, order: 5))
         try context.save()
 
         try Backup(json: file).restore(into: context)
 
         XCTAssertEqual(try Backup(context: context, at: date(4, 1)), backup)
+        XCTAssertEqual(backup.quickExpenses, [.init(name: "Lime", amount: "1.8", categoryName: "Transport", accountName: "cash", order: 0)])
         XCTAssertEqual(backup.bills, [.init(amount: "61.2", categoryName: "Bills", note: "Gas", accountName: "cash", firstDueDate: date(4, 17), paidCount: 3, repeatsMonthly: true, remindsMe: false)])
         XCTAssertFalse(context.hasChanges, "The restore should be saved straight away")
     }
@@ -110,6 +120,28 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(expenses.map(\.account), [.main])
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<RecurringExpense>()), 0)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Bill>()), 0)
+    }
+
+    func testVersionThreeFileRestoresWithNoQuickExpenses() throws {
+        context.insert(QuickExpense(name: "Lime", amount: Decimal(string: "1.80")!, categoryName: "Transport", account: .cash, order: 0))
+        try context.save()
+        let file = Data("""
+        {
+          "version": 3,
+          "exportedAt": "2026-03-01T10:00:00Z",
+          "categories": [{"name": "Food", "icon": "fork.knife", "colorName": "orange", "sortOrder": 0}],
+          "expenses": [],
+          "balanceEntries": [],
+          "budgets": [],
+          "recurringExpenses": [],
+          "bills": []
+        }
+        """.utf8)
+
+        try Backup(json: file).restore(into: context)
+
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<QuickExpense>()), 0)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<ExpenseCategory>()).map(\.name), ["Food"])
     }
 
     func testFileWithAnUnreadableAmountChangesNothing() throws {
@@ -145,6 +177,7 @@ final class BackupTests: XCTestCase {
         XCTAssertTrue(summary.contains("1 recurring expense"), summary)
         XCTAssertTrue(summary.contains("1 bill"), summary)
         XCTAssertTrue(summary.contains("a budget"), summary)
+        XCTAssertTrue(summary.contains("1 quick add"), summary)
     }
 
     func testReminderIsDueAWeekAfterTheLastBackupOnceThereIsData() {

@@ -1,8 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Deletes an expense, a balance entry or a bill, or pays a bill, and offers to undo it for a few
-/// seconds. The offer rebuilds what was deleted from its backup record, rather than going through an
+/// Deletes an expense, a balance entry, a bill or a quick add, pays a bill or records a quick add,
+/// and offers to undo it for a few seconds. The offer rebuilds what was deleted from its backup record, rather than going through an
 /// `UndoManager`, which would undo whatever changed last.
 struct UndoableDelete {
     /// Set by `ContentView`, which shows the offer with `undoBanner`.
@@ -28,6 +28,25 @@ struct UndoableDelete {
     func callAsFunction(_ bill: Bill) {
         let record = Backup.BillRecord(bill)
         delete(bill, message: "Bill deleted") { try? record.makeBill() }
+    }
+
+    func callAsFunction(_ quick: QuickExpense) {
+        let record = Backup.QuickExpenseRecord(quick)
+        delete(quick, message: "Quick add deleted") { try? record.makeQuickExpense() }
+    }
+
+    /// Adds the quick add's expense, dated `date`. Undo takes away only that expense, so the button
+    /// stays. A failed save is rolled back and thrown, for the caller to show.
+    func record(_ quick: QuickExpense, at date: Date = .now) throws {
+        guard let context = quick.modelContext else { return }
+        let expense = Expense(amount: quick.amount, categoryName: quick.categoryName, note: quick.name, date: date, account: quick.account)
+        context.insert(expense)
+        try context.saveNow()
+        offer(UndoOffer(message: "\(quick.name) \(quick.amount.euros) added") {
+            guard !expense.isDeleted else { return }
+            context.delete(expense)
+            try? context.saveNow()
+        })
     }
 
     /// Adds the bill's expense, dated `date`. Undo takes the expense away and puts the bill back as it was.

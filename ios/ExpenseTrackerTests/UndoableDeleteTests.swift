@@ -66,4 +66,52 @@ final class UndoableDeleteTests: XCTestCase {
 
         XCTAssertEqual(offers.map(\.message), ["Income deleted", "Starting balance deleted"])
     }
+
+    private func lime() -> QuickExpense {
+        let lime = QuickExpense(name: "Lime", amount: Decimal(string: "1.80")!, categoryName: "Transport", account: .cash, order: 0)
+        context.insert(lime)
+        return lime
+    }
+
+    func testRecordAddsOneSavedExpenseFromTheButton() throws {
+        let tapped = Date(timeIntervalSince1970: 1_790_000_000)
+
+        try delete.record(lime(), at: tapped)
+
+        let expenses = try context.fetch(FetchDescriptor<Expense>())
+        XCTAssertEqual(expenses.map(Backup.ExpenseRecord.init), [
+            .init(amount: "1.8", categoryName: "Transport", note: "Lime", date: tapped, accountName: "cash"),
+        ])
+        XCTAssertFalse(context.hasChanges, "The expense should be saved straight away")
+        XCTAssertEqual(offers.map(\.message), ["Lime \(Decimal(string: "1.80")!.euros) added"])
+    }
+
+    func testUndoRemovesOnlyTheLatestRecordedExpense() throws {
+        let lime = lime()
+        try delete.record(lime, at: Date(timeIntervalSince1970: 1_790_000_000))
+        try delete.record(lime, at: Date(timeIntervalSince1970: 1_790_000_060))
+
+        offers[1].undo()
+
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Expense>()).map(\.date), [Date(timeIntervalSince1970: 1_790_000_000)])
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<QuickExpense>()), 1, "Undo leaves the button alone")
+        XCTAssertFalse(context.hasChanges, "The undo should be saved straight away")
+    }
+
+    func testUndoBringsBackADeletedQuickExpense() throws {
+        let quick = QuickExpense(name: "Cigarettes", amount: 6, categoryName: "Other", account: .savings, order: 3)
+        context.insert(quick)
+        try context.save()
+        let before = Backup.QuickExpenseRecord(quick)
+
+        delete(quick)
+
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<QuickExpense>()), 0)
+        XCTAssertFalse(context.hasChanges, "The delete should be saved straight away")
+        XCTAssertEqual(offers.map(\.message), ["Quick add deleted"])
+
+        offers[0].undo()
+
+        XCTAssertEqual(try context.fetch(FetchDescriptor<QuickExpense>()).map(Backup.QuickExpenseRecord.init), [before])
+    }
 }

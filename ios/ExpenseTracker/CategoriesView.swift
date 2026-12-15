@@ -6,6 +6,7 @@ struct CategoriesView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \ExpenseCategory.sortOrder) private var categories: [ExpenseCategory]
     @Query private var expenses: [Expense]
+    @Query private var quickExpenses: [QuickExpense]
 
     @State private var name = ""
     @State private var icon = ExpenseCategory.defaultIcon
@@ -56,7 +57,7 @@ struct CategoriesView: View {
                                     }
                                 }
                                 Spacer()
-                                Text(usage(count))
+                                Text(usage(count, quickAdds: quickExpenses.contains { $0.categoryName == category.name }))
                                     .font(.caption)
                                     .foregroundStyle(Color.inkSecondary)
                             }
@@ -69,7 +70,12 @@ struct CategoriesView: View {
                                 .tint(.brand)
                             }
                             .id(category.name)
-                            .deleteDisabled(count > 0 || categories.count == 1)
+                            .deleteDisabled(!CategoryDeletion.isAllowed(
+                                categoryName: category.name,
+                                expenses: expenses,
+                                quickExpenses: quickExpenses,
+                                categoryCount: categories.count
+                            ))
                         }
                         .onDelete { offsets in
                             for index in offsets {
@@ -80,7 +86,7 @@ struct CategoriesView: View {
                     } header: {
                         Text("Categories")
                     } footer: {
-                        Text("Swipe right on a category to change its icon or monthly budget, or left to delete it. Categories with expenses can't be deleted, and at least one has to remain.")
+                        Text("Swipe right on a category to change its icon or monthly budget, or left to delete it. Categories with expenses or quick adds can't be deleted, and at least one has to remain.")
                     }
                     .ledgerRows()
                 }
@@ -106,9 +112,9 @@ struct CategoriesView: View {
         }
     }
 
-    private func usage(_ count: Int) -> String {
+    private func usage(_ count: Int, quickAdds: Bool) -> String {
         switch count {
-        case 0: "Not used"
+        case 0: quickAdds ? "Used by a quick add" : "Not used"
         case 1: "1 expense"
         default: "\(count) expenses"
         }
@@ -248,5 +254,15 @@ private struct EditCategorySheet: View {
         saveError = modelContext.saveNowFailure()
         guard saveError == nil else { return }
         dismiss()
+    }
+}
+
+/// Expenses and quick adds refer to their category by name, so a category either uses can't go.
+/// Neither can the last one, because the defaults come back whenever there are none.
+enum CategoryDeletion {
+    static func isAllowed(categoryName: String, expenses: [Expense], quickExpenses: [QuickExpense], categoryCount: Int) -> Bool {
+        categoryCount > 1
+            && !expenses.contains { $0.categoryName == categoryName }
+            && !quickExpenses.contains { $0.categoryName == categoryName }
     }
 }
