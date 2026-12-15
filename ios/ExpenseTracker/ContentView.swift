@@ -78,7 +78,7 @@ struct ContentView: View {
             .tabItem { Label("Activity", systemImage: "list.bullet") }
             .tag(AppTab.activity)
 
-            InsightsView(expenses: expenses, categoriesByName: categoriesByName, period: $period, addExpense: addExpense, editExpense: editExpense)
+            InsightsView(expenses: expenses, categoriesByName: categoriesByName, period: $period, today: now, addExpense: addExpense, editExpense: editExpense)
                 .undoBanner($undoOffer)
                 .tabItem { Label("Insights", systemImage: "chart.pie") }
                 .tag(AppTab.insights)

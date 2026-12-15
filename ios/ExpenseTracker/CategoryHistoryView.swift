@@ -12,9 +12,10 @@ struct CategoryHistoryView: View {
     let editExpense: (Expense) -> Void
 
     var body: some View {
-        let categoryExpenses = expenses
-            .filter { $0.categoryName == categoryName }
-            .within(from: period.from, to: period.to)
+        let allCategoryExpenses = expenses.filter { $0.categoryName == categoryName }
+        let categoryExpenses = allCategoryExpenses.within(from: period.from, to: period.to)
+        // Like the Insights trend, only for a whole month, ending with it.
+        let trend = period.isWholeMonth() ? allCategoryExpenses.monthlyTotals(endingWith: period.from, count: 6) : []
         let days = categoryExpenses.groupedByDay
 
         List {
@@ -35,6 +36,13 @@ struct CategoryHistoryView: View {
                             .foregroundStyle(Color.inkSecondary)
                     }
                     .padding(.vertical, 4)
+                }
+                .ledgerRows()
+            }
+
+            if trend.contains(where: { $0.total > 0 }) {
+                Section {
+                    SpendingTrend(months: trend)
                 }
                 .ledgerRows()
             }

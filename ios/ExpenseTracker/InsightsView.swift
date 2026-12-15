@@ -8,6 +8,7 @@ struct InsightsView: View {
     let expenses: [Expense]
     let categoriesByName: [String: ExpenseCategory]
     @Binding var period: Period
+    let today: Date
     let addExpense: () -> Void
     let editExpense: (Expense) -> Void
 
@@ -41,6 +42,11 @@ struct InsightsView: View {
                             SpendingTrend(months: expenses.monthlyTotals(endingWith: period.from, count: 6))
                         }
                         .ledgerRows()
+
+                        let comparison = CategoryComparison(expenses: expenses, month: period, at: today)
+                        if !comparison.rows.isEmpty {
+                            CategoryComparisonSection(comparison: comparison, categoriesByName: categoriesByName)
+                        }
                     }
 
                     Section {
@@ -144,8 +150,101 @@ private struct CategoryRow: View {
     }
 }
 
+/// Which categories grew or shrank since last month, biggest change first. Each row's bars share one
+/// scale: this month in the category's color, and last month faded underneath.
+private struct CategoryComparisonSection: View {
+    let comparison: CategoryComparison
+    let categoriesByName: [String: ExpenseCategory]
+
+    var body: some View {
+        let scale = comparison.rows.map { Swift.max($0.current, $0.previous) }.max() ?? 0
+
+        Section {
+            ForEach(comparison.rows) { row in
+                NavigationLink(value: row.categoryName) {
+                    CategoryChangeRow(row: row, category: categoriesByName[row.categoryName], scale: scale)
+                }
+            }
+        } header: {
+            Text("Compared with \(comparison.previousMonth.formatted(.dateTime.month(.wide)))")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.ink)
+                .textCase(nil)
+        } footer: {
+            if let day = comparison.lastComparedDay {
+                let later = comparison.datedLater > 0 ? " \(comparison.datedLater.euros) dated later this month isn't counted yet." : ""
+                Text("Up to the same day last month, \(lastDay(day).formatted(.dateTime.day().month(.wide))). The whole month came to \(comparison.previousFullTotal.euros).\(later)")
+            }
+        }
+        .ledgerRows()
+    }
+
+    /// The same day last month, or its last day when it was shorter.
+    private func lastDay(_ day: Int) -> Date {
+        let calendar = Calendar.current
+        let length = calendar.range(of: .day, in: .month, for: comparison.previousMonth)?.count ?? day
+        return calendar.date(byAdding: .day, value: Swift.min(day, length) - 1, to: comparison.previousMonth) ?? comparison.previousMonth
+    }
+}
+
+private struct CategoryChangeRow: View {
+    let row: CategoryChange
+    let category: ExpenseCategory?
+    let scale: Decimal
+
+    private func fraction(_ amount: Decimal) -> Double {
+        scale > 0 ? (amount / scale).doubleValue : 0
+    }
+
+    private var accessibilityText: String {
+        let direction = if row.change > 0 { "up \(row.change.euros)" } else if row.change < 0 { "down \((-row.change).euros)" } else { "same" }
+        return "\(row.categoryName), \(row.current.euros) this month, \(row.previous.euros) last month, \(direction)\(row.isNew ? ", new" : "")"
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            CategoryBadge(category: category)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(row.categoryName)
+                    Spacer()
+                    Text(row.changeLabel)
+                        .font(.subheadline.weight(.medium).monospacedDigit())
+                        .foregroundStyle(row.change < 0 ? Color.brand : Color.ink)
+                }
+                ComparisonBar(fraction: fraction(row.current), color: category?.color ?? .gray, amount: row.current)
+                ComparisonBar(fraction: fraction(row.previous), color: Color.chartMuted.opacity(0.5), amount: row.previous)
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+}
+
+private struct ComparisonBar: View {
+    let fraction: Double
+    let color: Color
+    let amount: Decimal
+
+    var body: some View {
+        HStack(spacing: 8) {
+            GeometryReader { proxy in
+                Capsule()
+                    .fill(color)
+                    .frame(width: Swift.max(fraction > 0 ? 4 : 0, proxy.size.width * fraction))
+            }
+            .frame(height: 6)
+            Text(amount.euros)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(Color.inkSecondary)
+                .frame(minWidth: 72, alignment: .trailing)
+        }
+    }
+}
+
 /// Spending in the six months up to the one shown, to see how it compares. Tapping a bar shows its total.
-private struct SpendingTrend: View {
+struct SpendingTrend: View {
     let months: [MonthTotal]
     @State private var selection: Date?
 
