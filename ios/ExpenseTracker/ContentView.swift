@@ -44,7 +44,7 @@ struct ContentView: View {
         let addExpense = { sheet = .addExpense }
         let editExpense = { (expense: Expense) in sheet = .editExpense(EditRequest(expense)) }
         let budget = budgets.first
-        let budgetSnapshot = BudgetSnapshot(plan: budget?.plan, expenses: expenses, bills: bills, at: now)
+        let budgetSnapshot = BudgetSnapshot(plan: budget?.plan, expenses: expenses, bills: bills, entries: balanceEntries, at: now)
 
         TabView(selection: $tab) {
             HomeView(

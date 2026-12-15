@@ -33,9 +33,16 @@ extension Array where Element == Expense {
     }
 }
 
+extension Array where Element == BalanceEntry {
+    /// Income marked to top up the budget. Transfers and starting balances never do.
+    var budgetTopUps: [BudgetSpending] {
+        filter { $0.addsToBudget && $0.countsAsIncome }.map { BudgetSpending(date: $0.date, amount: $0.amount) }
+    }
+}
+
 extension BudgetSnapshot {
     /// Keeps only the spending the widget can still need: the current period's and anything later.
-    init(plan: BudgetPlan?, expenses: [Expense], bills: [Bill] = [], at date: Date = .now) {
+    init(plan: BudgetPlan?, expenses: [Expense], bills: [Bill] = [], entries: [BalanceEntry] = [], at date: Date = .now) {
         let from: Date? = switch plan?.timing(at: date) {
         case .upcoming(let starts): starts
         case .active(let period): period.start
@@ -44,7 +51,8 @@ extension BudgetSnapshot {
         self.init(
             plan: plan,
             spending: from.map { from in expenses.filter { $0.date >= from }.budgetSpending } ?? [],
-            bills: plan == nil ? [] : bills.budgetBills
+            bills: plan == nil ? [] : bills.budgetBills,
+            topUps: from.map { from in entries.budgetTopUps.filter { $0.date >= from } } ?? []
         )
     }
 

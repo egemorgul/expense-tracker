@@ -4,6 +4,7 @@ import SwiftUI
 struct BalanceEntryView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Query private var budgets: [Budget]
 
     let isTransfer: Bool
     let balances: Balances
@@ -19,6 +20,8 @@ struct BalanceEntryView: View {
     @State private var date: Date
     /// Only used when adding.
     @State private var isStartingBalance: Bool
+    /// Only used when adding income, and only offered when there's a budget.
+    @State private var addsToBudget: Bool
     @State private var saveError: String?
     /// Guards against a second tap on Save adding the same thing again while the form closes.
     @State private var hasSaved = false
@@ -31,6 +34,7 @@ struct BalanceEntryView: View {
         _account = State(initialValue: entry?.destination ?? .main)
         _date = State(initialValue: entry?.date ?? .now)
         _isStartingBalance = State(initialValue: entry?.isStartingBalance ?? false)
+        _addsToBudget = State(initialValue: entry?.addsToBudget ?? false)
     }
 
     private var amount: Decimal? {
@@ -86,6 +90,15 @@ struct BalanceEntryView: View {
                         Text("Turn on for money you already had. It counts towards your balance, but not as income.")
                     }
                     .ledgerRows()
+
+                    if !isStartingBalance, !budgets.isEmpty {
+                        Section {
+                            Toggle("Also add to budget", isOn: $addsToBudget)
+                        } footer: {
+                            Text("Raises the budget for the period this is dated in")
+                        }
+                        .ledgerRows()
+                    }
                 }
             }
             .ledgerPage()
@@ -93,6 +106,9 @@ struct BalanceEntryView: View {
             .navigationTitle(title)
             .errorAlert("Couldn't save", message: $saveError)
             .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: isStartingBalance) { _, isStarting in
+                if isStarting { addsToBudget = false }
+            }
             .onChange(of: account) { _, newValue in
                 if destination == newValue {
                     destination = BalanceAccount.allCases.first { $0 != newValue } ?? destination
@@ -123,10 +139,11 @@ struct BalanceEntryView: View {
             entry.destinationName = account.rawValue
             entry.date = date
             entry.isStartingBalance = isStartingBalance
+            entry.addsToBudget = addsToBudget && !isStartingBalance
         } else if isTransfer {
             modelContext.insert(BalanceEntry(amount: amount, source: account, destination: destination, date: .now))
         } else {
-            modelContext.insert(BalanceEntry(amount: amount, source: nil, destination: account, date: date, isStartingBalance: isStartingBalance))
+            modelContext.insert(BalanceEntry(amount: amount, source: nil, destination: account, date: date, isStartingBalance: isStartingBalance, addsToBudget: addsToBudget && !isStartingBalance))
         }
         saveError = modelContext.saveNowFailure()
         guard saveError == nil else { return }

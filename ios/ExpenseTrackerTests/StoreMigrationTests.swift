@@ -491,6 +491,137 @@ private enum StoreV8: VersionedSchema {
     }
 }
 
+/// The store as shipped before income could top up the budget.
+private enum StoreV9: VersionedSchema {
+    static var versionIdentifier = Schema.Version(9, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        [Expense.self, ExpenseCategory.self, BalanceEntry.self, Budget.self, RecurringExpense.self, Bill.self, QuickExpense.self]
+    }
+
+    @Model
+    final class Expense {
+        var amount: Decimal
+        var categoryName: String
+        var note: String
+        var date: Date
+        var accountName: String?
+
+        init(amount: Decimal, categoryName: String, note: String, date: Date, accountName: String?) {
+            self.amount = amount
+            self.categoryName = categoryName
+            self.note = note
+            self.date = date
+            self.accountName = accountName
+        }
+    }
+
+    @Model
+    final class ExpenseCategory {
+        var name: String
+        var icon: String
+        var colorName: String
+        var sortOrder: Int
+        var monthlyBudget: Decimal?
+
+        init(name: String, icon: String, colorName: String, sortOrder: Int, monthlyBudget: Decimal?) {
+            self.name = name
+            self.icon = icon
+            self.colorName = colorName
+            self.sortOrder = sortOrder
+            self.monthlyBudget = monthlyBudget
+        }
+    }
+
+    @Model
+    final class BalanceEntry {
+        var amount: Decimal
+        var sourceName: String?
+        var destinationName: String
+        var date: Date
+        var isStartingBalance: Bool = false
+
+        init(amount: Decimal, sourceName: String?, destinationName: String, date: Date, isStartingBalance: Bool) {
+            self.amount = amount
+            self.sourceName = sourceName
+            self.destinationName = destinationName
+            self.date = date
+            self.isStartingBalance = isStartingBalance
+        }
+    }
+
+    @Model
+    final class Budget {
+        var amount: Decimal
+        var startDate: Date
+        var endDate: Date?
+
+        init(amount: Decimal, startDate: Date, endDate: Date?) {
+            self.amount = amount
+            self.startDate = startDate
+            self.endDate = endDate
+        }
+    }
+
+    @Model
+    final class RecurringExpense {
+        var amount: Decimal
+        var categoryName: String
+        var note: String
+        var accountName: String
+        var startDate: Date
+        var addedCount: Int
+
+        init(amount: Decimal, categoryName: String, note: String, accountName: String, startDate: Date, addedCount: Int) {
+            self.amount = amount
+            self.categoryName = categoryName
+            self.note = note
+            self.accountName = accountName
+            self.startDate = startDate
+            self.addedCount = addedCount
+        }
+    }
+
+    @Model
+    final class Bill {
+        var amount: Decimal
+        var categoryName: String
+        var note: String
+        var accountName: String
+        var firstDueDate: Date
+        var paidCount: Int
+        var repeatsMonthly: Bool
+        var remindsMe: Bool
+
+        init(amount: Decimal, categoryName: String, note: String, accountName: String, firstDueDate: Date, paidCount: Int, repeatsMonthly: Bool, remindsMe: Bool) {
+            self.amount = amount
+            self.categoryName = categoryName
+            self.note = note
+            self.accountName = accountName
+            self.firstDueDate = firstDueDate
+            self.paidCount = paidCount
+            self.repeatsMonthly = repeatsMonthly
+            self.remindsMe = remindsMe
+        }
+    }
+
+    @Model
+    final class QuickExpense {
+        var name: String
+        var amount: Decimal
+        var categoryName: String
+        var accountName: String
+        var order: Int
+
+        init(name: String, amount: Decimal, categoryName: String, accountName: String, order: Int) {
+            self.name = name
+            self.amount = amount
+            self.categoryName = categoryName
+            self.accountName = accountName
+            self.order = order
+        }
+    }
+}
+
 final class StoreMigrationTests: XCTestCase {
     private var directory: URL!
     private var storeURL: URL { directory.appending(path: "test.store") }
@@ -811,5 +942,34 @@ final class StoreMigrationTests: XCTestCase {
         XCTAssertEqual(quick.map(\.categoryName), ["Transport"])
         XCTAssertEqual(quick.map(\.account), [.cash])
         XCTAssertEqual(quick.map(\.order), [2])
+    }
+
+    func testExistingIncomeDoesNotTopUpTheBudget() throws {
+        let date = Date(timeIntervalSince1970: 1_790_000_000)
+        do {
+            let context = ModelContext(try ModelContainer(for: Schema(versionedSchema: StoreV9.self), configurations: ModelConfiguration(url: storeURL)))
+            context.insert(StoreV9.BalanceEntry(amount: 50, sourceName: nil, destinationName: "spending", date: date, isStartingBalance: false))
+            context.insert(StoreV9.QuickExpense(name: "Lime", amount: Decimal(string: "1.8")!, categoryName: "Transport", accountName: "cash", order: 0))
+            try context.save()
+        }
+
+        let context = ModelContext(try .forApp(ModelConfiguration(url: storeURL)))
+
+        let entries = try context.fetch(FetchDescriptor<BalanceEntry>())
+        XCTAssertEqual(entries.map(\.amount), [50])
+        XCTAssertEqual(entries.map(\.addsToBudget), [false])
+        XCTAssertEqual(try context.fetch(FetchDescriptor<QuickExpense>()).map(\.name), ["Lime"])
+    }
+
+    func testBudgetTopUpSurvivesARelaunch() throws {
+        do {
+            let context = ModelContext(try .forApp(ModelConfiguration(url: storeURL)))
+            context.insert(BalanceEntry(amount: 50, source: nil, destination: .main, date: .now, addsToBudget: true))
+            try context.save()
+        }
+
+        let context = ModelContext(try .forApp(ModelConfiguration(url: storeURL)))
+
+        XCTAssertEqual(try context.fetch(FetchDescriptor<BalanceEntry>()).map(\.addsToBudget), [true])
     }
 }

@@ -6,9 +6,9 @@ import UniformTypeIdentifiers
 /// the only copy. Each record keeps the model's stored values as they are, so `restore` rebuilds the
 /// store from it. Amounts are written as exact decimal strings, and dates to the second.
 struct Backup: Codable, Equatable {
-    /// 1 had no category budgets or recurring expenses, 2 had no bills, and 3 had no quick adds.
-    /// Each reads as having none.
-    static let currentVersion = 4
+    /// 1 had no category budgets or recurring expenses, 2 had no bills, 3 had no quick adds, and 4
+    /// had no budget top-ups. Each reads as having none.
+    static let currentVersion = 5
 
     struct CategoryRecord: Codable, Equatable {
         let name: String
@@ -35,6 +35,8 @@ struct Backup: Codable, Equatable {
         let destinationName: String
         let date: Date
         let isStartingBalance: Bool
+        /// True on income that tops up the budget, and nil otherwise, including in files before version 5.
+        var addsToBudget: Bool? = nil
     }
 
     struct BudgetRecord: Codable, Equatable {
@@ -245,14 +247,15 @@ extension Backup.BalanceEntryRecord {
             sourceName: entry.sourceName,
             destinationName: entry.destinationName,
             date: entry.date,
-            isStartingBalance: entry.isStartingBalance
+            isStartingBalance: entry.isStartingBalance,
+            addsToBudget: entry.addsToBudget ? true : nil
         )
     }
 
     /// Nil when the amount can't be read, which only a file edited by hand could cause.
     func makeEntry() -> BalanceEntry? {
         guard let amount = Decimal(recordAmount: amount) else { return nil }
-        let entry = BalanceEntry(amount: amount, source: nil, destination: .main, date: date, isStartingBalance: isStartingBalance)
+        let entry = BalanceEntry(amount: amount, source: nil, destination: .main, date: date, isStartingBalance: isStartingBalance, addsToBudget: addsToBudget ?? false)
         entry.sourceName = sourceName
         entry.destinationName = destinationName
         return entry

@@ -214,4 +214,72 @@ final class BudgetTests: XCTestCase {
         XCTAssertEqual(snapshot.spending.map(\.amount), [5])
         XCTAssertEqual(snapshot.bills, [])
     }
+
+    // MARK: Top-ups
+
+    func testIncomeToppingUpRaisesThisPeriodsBudget() throws {
+        let plan = BudgetPlan(amount: 1000, start: date(2026, 9, 1), end: nil)
+
+        guard case .active(let day) = plan.status(spending: [], topUps: [spent(50, on: date(2026, 9, 10))], at: date(2026, 9, 10), calendar: calendar) else {
+            return XCTFail("Budget isn't active")
+        }
+
+        XCTAssertEqual(day.amount, 1050)
+        XCTAssertEqual(day.topUps, 50)
+        XCTAssertEqual(day.dailyBudget, (Decimal(1050) / 21).roundedDown, "The extra money is spread over the days left")
+    }
+
+    func testTopUpOutsideThePeriodIsIgnored() throws {
+        let plan = BudgetPlan(amount: 1000, start: date(2026, 9, 1), end: nil)
+
+        guard case .active(let day) = plan.status(spending: [], topUps: [spent(50, on: date(2026, 8, 31)), spent(70, on: date(2026, 10, 1))], at: date(2026, 9, 10), calendar: calendar) else {
+            return XCTFail("Budget isn't active")
+        }
+
+        XCTAssertEqual(day.amount, 1000)
+        XCTAssertEqual(day.topUps, 0)
+    }
+
+    func testTopUpDatedLaterInThePeriodCountsStraightAway() throws {
+        let plan = BudgetPlan(amount: 1000, start: date(2026, 9, 1), end: nil)
+
+        guard case .active(let day) = plan.status(spending: [], topUps: [spent(300, on: date(2026, 9, 28))], at: date(2026, 9, 10), calendar: calendar) else {
+            return XCTFail("Budget isn't active")
+        }
+
+        XCTAssertEqual(day.amount, 1300, "Like balances, money dated later this period counts as soon as it's added")
+    }
+
+    func testWidgetCopyHoldsOnlyIncomeMarkedForTheBudget() {
+        let plan = BudgetPlan(amount: 1000, start: date(2026, 9, 1), end: nil)
+        let entries = [
+            BalanceEntry(amount: 1, source: .main, destination: .savings, date: date(2026, 9, 3), addsToBudget: true),
+            BalanceEntry(amount: 2, source: nil, destination: .main, date: date(2026, 9, 3), isStartingBalance: true, addsToBudget: true),
+            BalanceEntry(amount: 3, source: nil, destination: .main, date: date(2026, 9, 3)),
+            BalanceEntry(amount: 4, source: nil, destination: .cash, date: date(2026, 9, 3), addsToBudget: true),
+            BalanceEntry(amount: 5, source: nil, destination: .main, date: date(2026, 7, 3), addsToBudget: true),
+        ]
+
+        XCTAssertEqual(BudgetSnapshot(plan: plan, expenses: [], entries: entries, at: date(2026, 9, 5)).topUps, [spent(4, on: date(2026, 9, 3))])
+        XCTAssertEqual(BudgetSnapshot(plan: nil, expenses: [], entries: entries, at: date(2026, 9, 5)).topUps, [])
+    }
+
+    func testWidgetCopyKeepsTopUpsThroughSaving() {
+        let suite = "BudgetTopUpTests"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var snapshot = BudgetSnapshot(plan: BudgetPlan(amount: 300, start: date(2026, 9, 1), end: nil), spending: [])
+        snapshot.topUps = [spent(50, on: date(2026, 9, 10))]
+
+        snapshot.save(to: defaults)
+
+        XCTAssertEqual(BudgetSnapshot.load(from: defaults)?.topUps, [spent(50, on: date(2026, 9, 10))])
+    }
+
+    func testWidgetCopySavedBeforeTopUpsStillLoads() throws {
+        let old = #"{"plan":{"amount":300,"start":0},"spending":[],"bills":[]}"#
+        let snapshot = try JSONDecoder().decode(BudgetSnapshot.self, from: Data(old.utf8))
+
+        XCTAssertEqual(snapshot.topUps, [])
+    }
 }

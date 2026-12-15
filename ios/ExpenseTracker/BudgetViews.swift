@@ -67,6 +67,11 @@ private struct ActiveBudget: View {
                     .font(.caption)
                     .foregroundStyle(Color.inkSecondary)
             }
+            if day.topUps > 0 {
+                Text("Includes \(day.topUps.euros) added from income")
+                    .font(.caption)
+                    .foregroundStyle(Color.inkSecondary)
+            }
 
             ProgressView(value: day.spentFraction)
                 .tint(day.left < 0 ? Color.negative : Color.brand)

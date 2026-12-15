@@ -39,12 +39,13 @@ struct BudgetPlan: Codable, Equatable {
         return .active(DateInterval(start: monthStart(months), end: monthStart(months + 1)))
     }
 
-    /// `bills` are unpaid bills, each dated by when it's due.
-    func status(spending: [BudgetSpending], bills: [BudgetSpending] = [], at date: Date, calendar: Calendar = .current) -> BudgetStatus {
+    /// `bills` are unpaid bills, each dated by when it's due. `topUps` are income added to the budget,
+    /// each raising the period it's dated in.
+    func status(spending: [BudgetSpending], bills: [BudgetSpending] = [], topUps: [BudgetSpending] = [], at date: Date, calendar: Calendar = .current) -> BudgetStatus {
         switch timing(at: date, calendar: calendar) {
         case .upcoming(let starts): .upcoming(starts: starts)
         case .ended(let lastDay): .ended(lastDay: lastDay)
-        case .active(let period): .active(BudgetDay(amount: amount, period: period, spending: spending, bills: bills, at: date, calendar: calendar))
+        case .active(let period): .active(BudgetDay(amount: amount, period: period, spending: spending, bills: bills, topUps: topUps, at: date, calendar: calendar))
         }
     }
 }
@@ -63,7 +64,10 @@ enum BudgetStatus: Equatable {
 /// Where a budget stands on one day. The daily budget is set at the start of the day and doesn't
 /// change as the day's spending comes in. Overspending today lowers tomorrow's budget instead.
 struct BudgetDay: Equatable {
+    /// The plan's amount plus the period's top-ups.
     let amount: Decimal
+    /// Income added to this period's budget.
+    let topUps: Decimal
     let period: DateInterval
     /// Including today.
     let daysLeft: Int
@@ -74,7 +78,7 @@ struct BudgetDay: Equatable {
     let billsDue: Decimal
     let dailyBudget: Decimal
 
-    init(amount: Decimal, period: DateInterval, spending: [BudgetSpending], bills: [BudgetSpending] = [], at date: Date, calendar: Calendar = .current) {
+    init(amount: Decimal, period: DateInterval, spending: [BudgetSpending], bills: [BudgetSpending] = [], topUps: [BudgetSpending] = [], at date: Date, calendar: Calendar = .current) {
         let today = calendar.startOfDay(for: date)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? period.end
         let inPeriod = spending.filter { $0.date >= period.start && $0.date < period.end }
@@ -83,7 +87,10 @@ struct BudgetDay: Equatable {
         let billsDue = bills.filter { $0.date < period.end }.total
         let daysLeft = max(1, calendar.dateComponents([.day], from: today, to: period.end).day ?? 1)
 
+        let topUps = topUps.filter { $0.date >= period.start && $0.date < period.end }.total
+        let amount = amount + topUps
         self.amount = amount
+        self.topUps = topUps
         self.period = period
         self.daysLeft = daysLeft
         self.spent = spent
@@ -129,9 +136,11 @@ struct BudgetSnapshot: Codable, Equatable {
     var spending: [BudgetSpending]
     /// Unpaid bills, dated by when each is due.
     var bills: [BudgetSpending] = []
+    /// Income added to the budget, dated by when it came in.
+    var topUps: [BudgetSpending] = []
 
     func status(at date: Date) -> BudgetStatus? {
-        plan?.status(spending: spending, bills: bills, at: date)
+        plan?.status(spending: spending, bills: bills, topUps: topUps, at: date)
     }
 
     /// Nil until the app has run once.
@@ -146,12 +155,13 @@ struct BudgetSnapshot: Codable, Equatable {
 }
 
 extension BudgetSnapshot {
-    /// Snapshots saved before bills existed have none. Declared here to keep the memberwise initializer.
+    /// Snapshots saved before bills or top-ups existed have none. Declared here to keep the memberwise initializer.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         plan = try container.decodeIfPresent(BudgetPlan.self, forKey: .plan)
         spending = try container.decode([BudgetSpending].self, forKey: .spending)
         bills = try container.decodeIfPresent([BudgetSpending].self, forKey: .bills) ?? []
+        topUps = try container.decodeIfPresent([BudgetSpending].self, forKey: .topUps) ?? []
     }
 }
 

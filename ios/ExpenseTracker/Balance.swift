@@ -12,13 +12,17 @@ final class BalanceEntry {
     /// Money the user already had when they started tracking. It counts towards the balance, but
     /// isn't income. The default lets stores saved before this existed migrate, as not starting.
     var isStartingBalance: Bool = false
+    /// Income that also raises the budget for the period it's dated in. Only counts while the entry
+    /// counts as income. The default lets stores saved before this existed migrate, as not topping up.
+    var addsToBudget: Bool = false
 
-    init(amount: Decimal, source: BalanceAccount?, destination: BalanceAccount, date: Date, isStartingBalance: Bool = false) {
+    init(amount: Decimal, source: BalanceAccount?, destination: BalanceAccount, date: Date, isStartingBalance: Bool = false, addsToBudget: Bool = false) {
         self.amount = amount
         self.sourceName = source?.rawValue
         self.destinationName = destination.rawValue
         self.date = date
         self.isStartingBalance = isStartingBalance
+        self.addsToBudget = addsToBudget
     }
 
     /// Moving money between accounts isn't income, and neither is a starting balance.
