@@ -10,6 +10,7 @@ private enum HomeSheet: Identifiable {
     case editBill(EditRequest<Bill>)
     case addQuickExpense
     case editQuickExpense(EditRequest<QuickExpense>)
+    case recordSuggestion(PaymentSuggestion)
 
     var id: String {
         switch self {
@@ -20,6 +21,7 @@ private enum HomeSheet: Identifiable {
         case .editBill(let request): request.id.uuidString
         case .addQuickExpense: "addQuickExpense"
         case .editQuickExpense(let request): request.id.uuidString
+        case .recordSuggestion(let suggestion): suggestion.id.uuidString
         }
     }
 }
@@ -27,11 +29,16 @@ private enum HomeSheet: Identifiable {
 struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.undoableDelete) private var undoableDelete
+    @Environment(\.scenePhase) private var scenePhase
+    @Query(sort: \ExpenseCategory.sortOrder) private var categories: [ExpenseCategory]
     @AppStorage(BackupReminder.key) private var lastBackupSeconds: Double = 0
     @State private var backupFlow = BackupFlow()
     @State private var isShowingHistory = false
     @State private var sheet: HomeSheet?
     @State private var saveError: String?
+    @State private var suggestions = PaymentSuggestionStore.live.pending
+    /// A suggestion from a shop without a remembered category, waiting for one to be picked.
+    @State private var choosingCategoryFor: PaymentSuggestion?
 
     let expenses: [Expense]
     let categoriesByName: [String: ExpenseCategory]
@@ -69,6 +76,14 @@ struct HomeView: View {
                     showHistory: { isShowingHistory = true },
                     addMoney: { sheet = .addMoney },
                     moveMoney: { sheet = .moveMoney }
+                )
+
+                PaymentSuggestionsSection(
+                    suggestions: suggestions,
+                    categoryForOneTap: categoryForOneTap,
+                    record: recordSuggestion,
+                    open: { sheet = .recordSuggestion($0) },
+                    dismiss: dismissSuggestion
                 )
 
                 QuickExpensesSection(
@@ -137,6 +152,22 @@ struct HomeView: View {
             .addExpenseButton(action: addExpense)
             .backupFlow(backupFlow)
             .errorAlert("Couldn't save", message: $saveError)
+            .confirmationDialog(
+                "Category for \(choosingCategoryFor?.merchant ?? "")",
+                isPresented: Binding(get: { choosingCategoryFor != nil }, set: { if !$0 { choosingCategoryFor = nil } }),
+                titleVisibility: .visible,
+                presenting: choosingCategoryFor
+            ) { suggestion in
+                ForEach(categories) { category in
+                    Button(category.name) { record(suggestion, as: category.name) }
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { reloadSuggestions() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: PaymentSuggestionStore.didChange)) { _ in
+                reloadSuggestions()
+            }
             .sheet(item: $sheet) { sheet in
                 Group {
                     switch sheet {
@@ -154,6 +185,12 @@ struct HomeView: View {
                         QuickExpenseFormView()
                     case .editQuickExpense(let request):
                         QuickExpenseFormView(editing: request.model)
+                    case .recordSuggestion(let suggestion):
+                        ExpenseFormView(balances: balances, suggestion: suggestion) { categoryName in
+                            let store = PaymentSuggestionStore.live
+                            store.remove(id: suggestion.id)
+                            store.remember(categoryName: categoryName, for: suggestion.merchant)
+                        }
                     }
                 }
                 .ledgerSheet()
@@ -168,6 +205,37 @@ struct HomeView: View {
         } catch {
             saveError = error.localizedDescription
         }
+    }
+
+    private func categoryForOneTap(_ suggestion: PaymentSuggestion) -> String? {
+        PaymentSuggestionStore.live.categoryForOneTap(suggestion, existing: categories.map(\.name))
+    }
+
+    private func recordSuggestion(_ suggestion: PaymentSuggestion) {
+        if let categoryName = categoryForOneTap(suggestion) {
+            record(suggestion, as: categoryName)
+        } else if suggestion.isEuro {
+            choosingCategoryFor = suggestion
+        } else {
+            sheet = .recordSuggestion(suggestion)
+        }
+    }
+
+    private func record(_ suggestion: PaymentSuggestion, as categoryName: String) {
+        do {
+            try undoableDelete.record(suggestion, categoryName: categoryName, store: .live, in: modelContext)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        } catch {
+            saveError = error.localizedDescription
+        }
+    }
+
+    private func dismissSuggestion(_ suggestion: PaymentSuggestion) {
+        undoableDelete.dismiss(suggestion, store: .live)
+    }
+
+    private func reloadSuggestions() {
+        suggestions = PaymentSuggestionStore.live.pending
     }
 
     private func backUp() {

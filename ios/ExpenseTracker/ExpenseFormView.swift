@@ -21,6 +21,19 @@ struct ExpenseFormView: View {
     /// Guards against a second tap on Save adding the same thing again while the form closes.
     @State private var hasSaved = false
 
+    /// Called with the category after a successful save, for a form opened from an Apple Pay suggestion.
+    private var onSaved: ((String) -> Void)?
+
+    /// A new expense filled in from an Apple Pay payment. A non-euro amount is left empty, with the
+    /// original amount in the note, since only the user knows what it came to in euros.
+    init(balances: Balances, suggestion: PaymentSuggestion, onSaved: @escaping (String) -> Void) {
+        self.init(balances: balances)
+        _amountText = State(initialValue: suggestion.isEuro ? "\(suggestion.amount)" : "")
+        _note = State(initialValue: suggestion.isEuro ? suggestion.merchant : "\(suggestion.merchant) (\(suggestion.displayAmount))")
+        _date = State(initialValue: suggestion.date)
+        self.onSaved = onSaved
+    }
+
     init(balances: Balances, editing expense: Expense? = nil) {
         self.balances = balances
         self.expense = expense
@@ -136,6 +149,7 @@ struct ExpenseFormView: View {
         saveError = modelContext.saveNowFailure()
         guard saveError == nil else { return }
         hasSaved = true
+        onSaved?(categoryName)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         dismiss()
     }

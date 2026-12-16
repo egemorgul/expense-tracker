@@ -49,6 +49,32 @@ struct UndoableDelete {
         })
     }
 
+    /// Records an Apple Pay suggestion as an expense dated when it was paid, and remembers the shop's
+    /// category. The suggestion leaves the queue only once the expense is saved; Undo puts it back.
+    func record(_ suggestion: PaymentSuggestion, categoryName: String, store: PaymentSuggestionStore, in context: ModelContext) throws {
+        let expense = Expense(amount: suggestion.amount, categoryName: categoryName, note: suggestion.merchant, date: suggestion.date, account: .main)
+        context.insert(expense)
+        try context.saveNow()
+        store.remove(id: suggestion.id)
+        store.remember(categoryName: categoryName, for: suggestion.merchant)
+        offer(UndoOffer(message: "\(suggestion.merchant) \(suggestion.amount.euros) added") {
+            if !expense.isDeleted {
+                context.delete(expense)
+                try? context.saveNow()
+            }
+            store.insert(suggestion)
+        })
+    }
+
+    /// Takes an Apple Pay suggestion off Home without recording it. Undo puts it back, since ✕ sits
+    /// next to Record and the payment would otherwise be gone.
+    func dismiss(_ suggestion: PaymentSuggestion, store: PaymentSuggestionStore) {
+        store.remove(id: suggestion.id)
+        offer(UndoOffer(message: "\(suggestion.merchant) suggestion dismissed") {
+            store.insert(suggestion)
+        })
+    }
+
     /// Adds the bill's expense, dated `date`. Undo takes the expense away and puts the bill back as it was.
     func pay(_ bill: Bill, at date: Date = .now) {
         guard let context = bill.modelContext else { return }

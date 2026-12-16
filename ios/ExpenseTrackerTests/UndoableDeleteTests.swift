@@ -114,4 +114,48 @@ final class UndoableDeleteTests: XCTestCase {
 
         XCTAssertEqual(try context.fetch(FetchDescriptor<QuickExpense>()).map(Backup.QuickExpenseRecord.init), [before])
     }
+
+    func testRecordingASuggestionAddsAnExpense() throws {
+        let store = PaymentSuggestionStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let paidAt = Date(timeIntervalSinceReferenceDate: 819_000_000)
+        let suggestion = store.add(amount: Decimal(string: "25.21")!, currencyCode: "EUR", merchant: "Carrefour 0613", at: paidAt)!
+
+        try delete.record(suggestion, categoryName: "Grocery", store: store, in: context)
+
+        let expense = try XCTUnwrap(try context.fetch(FetchDescriptor<Expense>()).first)
+        XCTAssertEqual(expense.amount, Decimal(string: "25.21"))
+        XCTAssertEqual(expense.categoryName, "Grocery")
+        XCTAssertEqual(expense.note, "Carrefour 0613")
+        XCTAssertEqual(expense.date, paidAt)
+        XCTAssertEqual(expense.account, .main)
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertTrue(store.pending.isEmpty)
+        XCTAssertEqual(store.rememberedCategory(for: "Carrefour 0613"), "Grocery")
+        XCTAssertEqual(offers.map(\.message), ["Carrefour 0613 \(Decimal(string: "25.21")!.euros) added"])
+    }
+
+    func testUndoingARecordedSuggestionBringsItBack() throws {
+        let store = PaymentSuggestionStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let suggestion = store.add(amount: 3, currencyCode: "EUR", merchant: "Lime", at: .now)!
+
+        try delete.record(suggestion, categoryName: "Lime", store: store, in: context)
+        offers[0].undo()
+
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Expense>()), 0)
+        XCTAssertEqual(store.pending, [suggestion])
+    }
+
+    func testDismissingASuggestionCanBeUndone() {
+        let store = PaymentSuggestionStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let suggestion = store.add(amount: 3, currencyCode: "EUR", merchant: "Lime", at: .now)!
+
+        delete.dismiss(suggestion, store: store)
+
+        XCTAssertTrue(store.pending.isEmpty)
+        XCTAssertEqual(offers.map(\.message), ["Lime suggestion dismissed"])
+
+        offers[0].undo()
+
+        XCTAssertEqual(store.pending, [suggestion])
+    }
 }

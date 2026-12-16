@@ -15,6 +15,7 @@ struct ExpenseTrackerApp: App {
             } else {
                 BackupReminder.recordBackup()
             }
+            PaymentSuggestionStore.seedForUITesting()
         }
         do {
             container = try .forApp(inMemory ? ModelConfiguration(isStoredInMemoryOnly: true) : .liveStore)
