@@ -1,8 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Ledger: two entries, the rule under them, and the total in green. iOS rounds the corners. -->
-  <rect width="1024" height="1024" fill="#141414"/>
-  <rect x="232" y="288" width="403.2" height="67.2" rx="33.6" fill="#F7F7F4"/>
-  <rect x="232" y="430" width="280" height="67.2" rx="33.6" fill="#F7F7F4"/>
-  <rect x="232" y="572" width="560" height="22.4" rx="11.2" fill="#F7F7F4" fill-opacity="0.4"/>
-  <rect x="456" y="669" width="336" height="67.2" rx="33.6" fill="#4CC38A"/>
+  <!-- Sunrise card: the Ledger mark (two entries, the rule, the total) on a frosted card over the
+       app's sunrise gradient. The total runs orange to violet, like this month's bar on Insights.
+       iOS rounds the icon's corners. -->
+  <defs>
+    <linearGradient id="sunrise" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFCFB4"/>
+      <stop offset="0.34" stop-color="#FCD9EC"/>
+      <stop offset="0.7" stop-color="#D3E3FF"/>
+      <stop offset="1" stop-color="#D9F6EA"/>
+    </linearGradient>
+    <linearGradient id="total" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FF6B3D"/>
+      <stop offset="1" stop-color="#9A5CFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#sunrise)"/>
+  <rect x="152" y="168" width="720" height="688" rx="120" fill="#FFFFFF" fill-opacity="0.62" stroke="#FFFFFF" stroke-width="6"/>
+  <rect x="252" y="300" width="403.2" height="67.2" rx="33.6" fill="#1B1F2A"/>
+  <rect x="252" y="442" width="280" height="67.2" rx="33.6" fill="#1B1F2A"/>
+  <rect x="252" y="584" width="520" height="22.4" rx="11.2" fill="#1B1F2A" fill-opacity="0.3"/>
+  <rect x="436" y="681" width="336" height="67.2" rx="33.6" fill="url(#total)"/>
 </svg>
