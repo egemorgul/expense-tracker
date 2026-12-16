@@ -33,7 +33,7 @@ struct QuickExpensesSection: View {
                             }
                         }
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Color.brand)
+                            .foregroundStyle(Color.accent)
                             .padding(.horizontal, 14)
                             .frame(minHeight: 44)
                             .overlay { Capsule().strokeBorder(Color.hairline) }
@@ -43,6 +43,8 @@ struct QuickExpensesSection: View {
                 }
                 .padding(.vertical, 2)
             }
+            // Lets the chips' shadows spill past the scroll view instead of being cut off.
+            .scrollClipDisabled()
             .bareRow()
         }
     }
@@ -68,8 +70,7 @@ private struct QuickExpenseChip: View {
             .lineLimit(1)
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
-            .background(Color.card, in: Capsule())
-            .overlay { Capsule().strokeBorder(Color.hairline) }
+            .modifier(GlassBackground(cornerRadius: 22))
         }
         .buttonStyle(PressableButtonStyle())
         .accessibilityLabel("Add \(quick.name), \(quick.amount.euros)")

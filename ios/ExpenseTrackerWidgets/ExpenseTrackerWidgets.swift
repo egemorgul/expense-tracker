@@ -37,7 +37,7 @@ struct BalanceWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "BalanceWidget", provider: BalanceProvider()) { entry in
             BalanceWidgetView(snapshot: entry.snapshot)
-                .containerBackground(Color.paper, for: .widget)
+                .containerBackground(for: .widget) { LinearGradient(colors: Array(Color.pageGradient.prefix(2)), startPoint: .topLeading, endPoint: .bottomTrailing) }
         }
         .configurationDisplayName("Balances")
         .description("See what's left in Main, Savings and Cash.")
@@ -156,7 +156,7 @@ struct BudgetWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: BudgetSnapshot.widgetKind, provider: BudgetProvider()) { entry in
             BudgetWidgetView(status: entry.status)
-                .containerBackground(Color.paper, for: .widget)
+                .containerBackground(for: .widget) { LinearGradient(colors: Array(Color.pageGradient.prefix(2)), startPoint: .topLeading, endPoint: .bottomTrailing) }
         }
         .configurationDisplayName("Today's budget")
         .description("See how much you can spend today.")
@@ -222,7 +222,7 @@ struct BudgetWidgetView: View {
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 ProgressView(value: day.spentFraction)
-                    .tint(day.left < 0 ? Color.negative : Color.brand)
+                    .tint(day.left < 0 ? Color.negative : Color.accent)
                 Text("\(day.left.euros) left · \(day.daysLeft) \(day.daysLeft == 1 ? "day" : "days")")
                     .font(.caption2)
                     .foregroundStyle(day.left < 0 ? Color.negative : .secondary)
@@ -295,7 +295,7 @@ struct QuickAddWidget: Widget {
         StaticConfiguration(kind: "QuickAddWidget", provider: QuickAddProvider()) { _ in
             QuickAddWidgetView()
                 .widgetURL(WidgetLink.addExpense)
-                .containerBackground(Color.paper, for: .widget)
+                .containerBackground(for: .widget) { LinearGradient(colors: Array(Color.pageGradient.prefix(2)), startPoint: .topLeading, endPoint: .bottomTrailing) }
         }
         .configurationDisplayName("Add expense")
         .description("Jump straight to adding an expense.")

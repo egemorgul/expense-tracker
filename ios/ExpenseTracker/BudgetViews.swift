@@ -5,21 +5,27 @@ import SwiftUI
 struct BudgetCard: View {
     let status: BudgetStatus
     let edit: () -> Void
+    /// On Home's lilac tile every line is in `onTile`: the usual greys and green don't read on it.
+    var onTile = false
+
+    private var secondary: Color { onTile ? .onTile : .inkSecondary }
 
     var body: some View {
         Button(action: edit) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Caption(heading)
+                    Text(heading)
+                        .font(onTile ? .subheadline.weight(.semibold) : .subheadline)
+                        .foregroundStyle(secondary)
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption.bold())
-                        .foregroundStyle(Color.inkSecondary)
+                        .foregroundStyle(secondary)
                         .accessibilityHidden(true)
                 }
                 switch status {
                 case .active(let day):
-                    ActiveBudget(day: day)
+                    ActiveBudget(day: day, onTile: onTile)
                 case .upcoming(let starts):
                     Text("Starts \(starts.formatted(.dateTime.day().month(.wide)))")
                         .font(.title3.weight(.semibold))
@@ -28,7 +34,7 @@ struct BudgetCard: View {
                         .font(.title3.weight(.semibold))
                     Text("Tap to plan your next budget")
                         .font(.caption)
-                        .foregroundStyle(Color.inkSecondary)
+                        .foregroundStyle(secondary)
                 }
             }
             .padding(.vertical, 4)
@@ -48,46 +54,66 @@ struct BudgetCard: View {
 
 private struct ActiveBudget: View {
     let day: BudgetDay
+    let onTile: Bool
+
+    private var primary: Color { onTile ? .onTile : .ink }
+    private var secondary: Color { onTile ? .onTile : .inkSecondary }
+    /// Over budget. The tile has its own red, since the usual one is too faint on lilac.
+    private var overText: Color { onTile ? .negativeOnTile : .negative }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(day.leftToday < 0 ? "\((-day.leftToday).euros) over" : day.leftToday.euros)
                 .font(.money(.title, prominent: true))
-                .foregroundStyle(day.leftToday < 0 ? Color.negative : Color.ink)
-                .minimumScaleFactor(0.6)
+                .foregroundStyle(day.leftToday < 0 ? overText : primary)
+                .minimumScaleFactor(0.4)
                 .lineLimit(1)
                 .contentTransition(.numericText())
                 .animation(.default, value: day.leftToday)
             // Before anything is spent the figure above is the whole daily budget, so this doesn't repeat it.
             Text(day.spentToday > 0 ? "\(day.spentToday.euros) spent of today's \(day.dailyBudget.euros)" : "Nothing spent yet today")
                 .font(.caption)
-                .foregroundStyle(Color.inkSecondary)
+                .foregroundStyle(secondary)
             if day.billsDue > 0 {
                 Text("\(day.billsDue.euros) kept aside for bills")
                     .font(.caption)
-                    .foregroundStyle(Color.inkSecondary)
+                    .foregroundStyle(secondary)
             }
             if day.topUps > 0 {
                 Text("Includes \(day.topUps.euros) added from income")
                     .font(.caption)
-                    .foregroundStyle(Color.inkSecondary)
+                    .foregroundStyle(secondary)
             }
 
             ProgressView(value: day.spentFraction)
-                .tint(day.left < 0 ? Color.negative : Color.brand)
+                .tint(day.left < 0 ? overText : onTile ? Color.onTile : Color.accent)
                 .accessibilityLabel("Budget spent")
 
-            HStack {
-                Text(day.left < 0 ? "\((-day.left).euros) over \(day.amount.euros)" : "\(day.left.euros) of \(day.amount.euros) left")
-                    .foregroundStyle(day.left < 0 ? Color.negative : Color.inkSecondary)
-                Spacer()
-                Text(daysLeft)
-                    .foregroundStyle(Color.inkSecondary)
+            // A half-width tile can't fit both on one line, so they stack there.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    leftText
+                    Spacer()
+                    daysLeftText
+                }
+                .lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    leftText
+                    daysLeftText
+                }
             }
             .font(.caption)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
         }
+    }
+
+    private var leftText: some View {
+        Text(day.left < 0 ? "\((-day.left).euros) over \(day.amount.euros)" : "\(day.left.euros) of \(day.amount.euros) left")
+            .foregroundStyle(day.left < 0 ? overText : secondary)
+    }
+
+    private var daysLeftText: some View {
+        Text(daysLeft)
+            .foregroundStyle(secondary)
     }
 
     private var daysLeft: String {

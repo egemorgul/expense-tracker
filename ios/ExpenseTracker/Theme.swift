@@ -25,9 +25,9 @@ struct EditRequest<Model>: Identifiable {
 enum LedgerAppearance {
     /// Bars can only be fully restyled through UIKit, so this runs once when the app starts.
     static func apply() {
+        // Frosted, so the gradient shows through and a scrolled page blurs under the status bar.
         let navigation = UINavigationBarAppearance()
-        navigation.configureWithOpaqueBackground()
-        navigation.backgroundColor = .paper
+        navigation.configureWithDefaultBackground()
         navigation.shadowColor = .clear
         navigation.titleTextAttributes = [.foregroundColor: UIColor.ink, .font: font(.headline, weight: .semibold)]
         navigation.largeTitleTextAttributes = [.foregroundColor: UIColor.ink, .font: font(.largeTitle, weight: .bold)]
@@ -35,10 +35,9 @@ enum LedgerAppearance {
         UINavigationBar.appearance().scrollEdgeAppearance = navigation
         UINavigationBar.appearance().compactAppearance = navigation
 
+        // The system bar, translucent over the gradient. iOS 26 floats it as glass on its own.
         let tabs = UITabBarAppearance()
-        tabs.configureWithOpaqueBackground()
-        tabs.backgroundColor = .paper
-        tabs.shadowColor = UIColor(light: 0xE4E3DD, dark: 0x2C2C29)
+        tabs.configureWithDefaultBackground()
         UITabBar.appearance().standardAppearance = tabs
         UITabBar.appearance().scrollEdgeAppearance = tabs
     }
@@ -66,10 +65,11 @@ extension View {
             Button(action: action) {
                 Label("Add expense", systemImage: "plus")
                     .font(.headline)
-                    .foregroundStyle(Color.paper)
+                    .foregroundStyle(Color.onInk)
                     .padding(.horizontal, 20)
                     .frame(minHeight: 50)
                     .background(Color.ink, in: Capsule())
+                    .shadow(color: Color.ink.opacity(0.35), radius: 12, y: 6)
             }
             .buttonStyle(PressableButtonStyle())
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -78,29 +78,30 @@ extension View {
         }
     }
 
-    /// The paper behind a list or form. Pair it with `ledgerRows()` on each section.
+    /// The gradient behind a list or form. Pair it with `ledgerRows()` on each section.
     func ledgerPage() -> some View {
         scrollContentBackground(.hidden)
-            .background(Color.paper)
+            .background { PageBackground() }
     }
 
+    /// Glass rows on the gradient.
     func ledgerRows() -> some View {
-        listRowBackground(Color.card)
+        listRowBackground(GlassRowBackground())
     }
 
     /// Sheets don't inherit these from the screen that opens them.
     func ledgerSheet() -> some View {
-        tint(.brand)
+        tint(.accent)
             .foregroundStyle(Color.ink)
     }
 
-    /// A card that sits straight on the paper, outside a list section. Its corners match the list's
+    /// A glass card that sits straight on the page, outside a list section. Its corners match the list's
     /// own sections, which iOS 26 rounds much more than earlier versions.
     func ledgerCard(padding: CGFloat = 16) -> some View {
-        let radius: CGFloat = if #available(iOS 26, *) { 26 } else { 12 }
+        let radius: CGFloat = if #available(iOS 26, *) { 26 } else { 24 }
         return self.padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .modifier(GlassBackground(cornerRadius: radius))
     }
 
     /// Clears a row's list styling, for cards laid out by hand inside a list.
@@ -129,7 +130,7 @@ extension View {
         swipeActions(edge: .leading) {
             if let edit {
                 Button("Edit", systemImage: "pencil", action: edit)
-                    .tint(.brand)
+                    .tint(.accent)
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -178,12 +179,14 @@ struct CategoryBadge: View {
     let category: ExpenseCategory?
 
     var body: some View {
-        let color = category?.color ?? CategoryColor.gray.color
+        let categoryColor = category.flatMap { CategoryColor(rawValue: $0.colorName) } ?? .gray
+        let color = categoryColor.color
+        let tint = categoryColor.iconTint
         Image(systemName: category?.symbolName ?? ExpenseCategory.defaultIcon)
-            .font(.system(size: 16, weight: .medium))
+            .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(color)
-            .frame(width: 36, height: 36)
-            .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(width: 34, height: 34)
+            .background(tint, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -195,10 +198,10 @@ struct SymbolBadge: View {
 
     var body: some View {
         Image(systemName: systemName)
-            .font(.system(size: 16, weight: .medium))
+            .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(color)
-            .frame(width: 36, height: 36)
-            .background(Color.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(width: 34, height: 34)
+            .background(Color.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -291,7 +294,7 @@ struct AmountField: View {
                 // The field is as wide as its placeholder, so the placeholder goes once typing starts.
                 // Otherwise a symbol after the amount, like "18 €", would sit apart from it.
                 TextField(text.isEmpty ? Self.placeholder : "", text: $text)
-                    .tint(.brand)
+                    .tint(.accent)
                     .keyboardType(.decimalPad)
                     .focused($isFocused)
                     .fixedSize()
@@ -310,5 +313,58 @@ struct AmountField: View {
         .padding(.vertical, 12)
         .listRowBackground(Color.clear)
         .onAppear { isFocused = true }
+    }
+}
+
+// MARK: - Page and glass
+
+/// The page: a soft diagonal gradient, sunrise in light mode and dusk in dark.
+struct PageBackground: View {
+    var body: some View {
+        LinearGradient(colors: Color.pageGradient, startPoint: .topLeading, endPoint: .bottomTrailing)
+            .ignoresSafeArea()
+    }
+}
+
+/// A frosted card on the page, and a solid card when Reduce Transparency is on, so text never sits
+/// on something busy.
+struct GlassBackground: ViewModifier {
+    let cornerRadius: CGFloat
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background { fill(shape) }
+            .overlay { shape.strokeBorder(Color.glassEdge, lineWidth: 1) }
+            .shadow(
+                color: colorScheme == .dark ? .black.opacity(0.35) : Color(hex: 0x503C8C).opacity(0.12),
+                radius: 8, y: 4
+            )
+    }
+
+    @ViewBuilder
+    private func fill(_ shape: RoundedRectangle) -> some View {
+        // A material rather than iOS 26's `glassEffect`: Liquid Glass melts neighbouring cards into
+        // each other, which bridged Home's balance card and the tiles under it.
+        if reduceTransparency {
+            shape.fill(Color.card)
+        } else {
+            shape.fill(.ultraThinMaterial).overlay { shape.fill(Color.glassFill) }
+        }
+    }
+}
+
+/// A list row's glass. Rows can't carry a shadow of their own, so this is the fill only.
+struct GlassRowBackground: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        if reduceTransparency {
+            Color.card
+        } else {
+            Rectangle().fill(.ultraThinMaterial).overlay { Color.glassFill }
+        }
     }
 }

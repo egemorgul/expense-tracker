@@ -106,7 +106,7 @@ struct ActivityView: View {
                     .padding(.horizontal, 16)
                 }
                 .padding(.bottom, 8)
-                .background(Color.paper)
+                .background(.ultraThinMaterial)
             }
             .addExpenseButton(action: addExpense)
         }

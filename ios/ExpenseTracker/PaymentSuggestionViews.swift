@@ -58,10 +58,17 @@ private struct PaymentSuggestionRow: View {
             .accessibilityLabel("\(suggestion.merchant), \(suggestion.displayAmount)")
             .accessibilityHint("Opens the expense form to change it before saving")
 
-            Button("Record", action: record)
+            Button(action: record) {
+                Text("Record")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.onInk)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 32)
+                    .background(Color.ink, in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
                 .buttonStyle(.borderless)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.brand)
                 .accessibilityLabel("Record \(suggestion.merchant), \(suggestion.displayAmount)")
 
             Button(action: dismiss) {

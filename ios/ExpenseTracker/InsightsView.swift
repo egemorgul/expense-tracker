@@ -95,6 +95,7 @@ struct InsightsView: View {
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 PeriodBar(period: $period)
+                    .background(.ultraThinMaterial)
             }
             .addExpenseButton(action: addExpense)
             .sheet(isPresented: $isManagingCategories) {
@@ -208,9 +209,7 @@ private struct CategoryChangeRow: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(row.categoryName)
                     Spacer()
-                    Text(row.changeLabel)
-                        .font(.subheadline.weight(.medium).monospacedDigit())
-                        .foregroundStyle(row.change < 0 ? Color.brand : Color.ink)
+                    ChangeTag(label: row.changeLabel, change: row.change)
                 }
                 ComparisonBar(fraction: fraction(row.current), color: category?.color ?? .gray, amount: row.current)
                 ComparisonBar(fraction: fraction(row.previous), color: Color.chartMuted.opacity(0.5), amount: row.previous)
@@ -219,6 +218,24 @@ private struct CategoryChangeRow: View {
         .padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
+    }
+}
+
+/// How a category moved against last month, as a small tag: orange when spending went up, green when
+/// it went down, plain when it held.
+private struct ChangeTag: View {
+    let label: String
+    let change: Decimal
+
+    var body: some View {
+        let color: Color = change > 0 ? .accent : change < 0 ? .positive : .inkSecondary
+        Text(label)
+            .font(.caption.weight(.semibold).monospacedDigit())
+            .foregroundStyle(color)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            // An outline rather than a tinted fill: text on its own tint was too faint to read.
+            .overlay { Capsule().strokeBorder(color.opacity(0.5), lineWidth: 1) }
     }
 }
 
@@ -245,6 +262,9 @@ private struct ComparisonBar: View {
 
 /// Spending in the six months up to the one shown, to see how it compares. Tapping a bar shows its total.
 struct SpendingTrend: View {
+    /// The month in focus, in the sunrise colours.
+    private static let focusGradient = LinearGradient(colors: [Color(hex: 0xFF6B3D), Color(hex: 0x9A5CFF)], startPoint: .top, endPoint: .bottom)
+
     let months: [MonthTotal]
     @State private var selection: Date?
 
@@ -286,10 +306,16 @@ struct SpendingTrend: View {
                         y: .value("Spent", item.total.doubleValue),
                         width: .ratio(0.5)
                     )
-                    .cornerRadius(4)
-                    .foregroundStyle(item.month == focused?.month ? Color.ink : Color.chartMuted)
+                    .cornerRadius(6)
+                    .foregroundStyle(item.month == focused?.month ? AnyShapeStyle(Self.focusGradient) : AnyShapeStyle(Color.chartMuted.opacity(0.55)))
                     .accessibilityLabel(item.month.formatted(.dateTime.month(.wide).year()))
                     .accessibilityValue(item.total.euros)
+                }
+                if tracked.count > 1 {
+                    RuleMark(y: .value("Average", average.doubleValue))
+                        .foregroundStyle(Color.inkSecondary.opacity(0.6))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                        .accessibilityHidden(true)
                 }
             }
             .chartXSelection(value: $selection)

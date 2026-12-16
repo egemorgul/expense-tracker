@@ -22,3 +22,6 @@ graphify-out/
 *.p12
 *.cer
 *.mobileprovision
+
+# Brainstorm mockups and plan workspaces
+.superpowers/

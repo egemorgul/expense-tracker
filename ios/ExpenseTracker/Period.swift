@@ -79,7 +79,6 @@ struct PeriodBar: View {
             step("Next month", systemImage: "chevron.right", months: 1)
         }
         .padding(.horizontal, 8)
-        .background(Color.paper)
         .sheet(isPresented: $isPickingRange) {
             PeriodPicker(period: $period)
                 .ledgerSheet()

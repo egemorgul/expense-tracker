@@ -173,31 +173,40 @@ struct CategoryPicker: View {
 }
 
 private struct CategoryChip: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     let category: ExpenseCategory
     let isSelected: Bool
     let action: () -> Void
 
     var body: some View {
+        let colour = CategoryColor(rawValue: category.colorName) ?? .gray
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         Button(action: action) {
             VStack(spacing: 8) {
                 Image(systemName: category.symbolName)
                     .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(category.color)
+                    .foregroundStyle(isSelected ? colour.labelOnFill : category.color)
                     .accessibilityHidden(true)
                 Text(category.name)
-                    .font(.caption2.weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(.primary)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(isSelected ? colour.labelOnFill : Color.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, minHeight: 64)
-            .background(
-                isSelected ? category.color.opacity(0.12) : Color.ink.opacity(0.04),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-            )
+            .background {
+                if isSelected {
+                    shape.fill(category.color)
+                        .shadow(color: category.color.opacity(0.45), radius: 8, y: 4)
+                } else {
+                    shape.fill(reduceTransparency ? Color.card : Color.glassFill)
+                }
+            }
             .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(isSelected ? category.color : Color.hairline, lineWidth: isSelected ? 2 : 1)
+                if !isSelected {
+                    shape.strokeBorder(Color.glassEdge, lineWidth: 1)
+                }
             }
         }
         .buttonStyle(PressableButtonStyle())

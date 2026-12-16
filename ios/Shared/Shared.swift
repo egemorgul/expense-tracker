@@ -65,25 +65,38 @@ extension Decimal {
     }
 }
 
-/// The Ledger palette: paper and ink, with one green for anything that's yours to act on or that
-/// adds money. Category colors are the only other color in the app.
+/// The Sunrise + Market palette. Pages are a soft gradient, cards are glass on top of it, and colour
+/// comes from two tiles on Home, the orange accent and the category colours. Green is only for money
+/// coming in. `PaletteContrastTests` checks every text colour against the glass and the tiles.
 extension Color {
+    /// The solid stand-in for the gradient, for bars and anywhere a gradient can't go. It's the
+    /// gradient's first stop, so a bar in it runs straight into the page.
     static let paper = Color(uiColor: .paper)
-    /// Rows and cards that sit on the paper.
-    static let card = Color(light: 0xFFFFFF, dark: 0x1A1A18)
+    static let pageGradient = UIColor.pageGradient.map { Color(uiColor: $0) }
+    /// Glass, as a solid colour: under Reduce Transparency, and wherever glass can't be drawn.
+    static let card = Color(uiColor: .card)
+    static let glassFill = Color(uiColor: .glassFill)
+    static let glassEdge = Color(uiColor: .glassEdge)
     static let ink = Color(uiColor: .ink)
-    /// Supporting text. Passes 4.5:1 on both paper and cards.
-    static let inkSecondary = Color(light: 0x5F5F5A, dark: 0xA6A69F)
-    static let hairline = Color(light: 0xE4E3DD, dark: 0x2C2C29)
-    /// Chart marks that sit behind the one in focus, which is `ink`. Passes 3:1 on cards.
-    static let chartMuted = Color(light: 0x858480, dark: 0x6E6E69)
+    /// Supporting text. Passes 4.5:1 on glass.
+    static let inkSecondary = Color(uiColor: .inkSecondary)
+    static let hairline = Color(light: 0xE6DFEA, dark: 0x3A3260)
+    /// Chart marks behind the one in focus. Passes 3:1 on glass.
+    static let chartMuted = Color(light: 0x7E7A92, dark: 0x8C86A8)
 
-    /// The one accent: tabs, links, progress and money coming in.
-    static let brand = Color(light: 0x136F4A, dark: 0x4CC38A)
-    /// Text and icons on top of `brand`.
-    static let onBrand = Color(light: 0xFFFFFF, dark: 0x05261A)
-    static let positive = brand
-    static let negative = Color(light: 0xB42318, dark: 0xFF7B6E)
+    /// Tabs, links, buttons, toggles and progress.
+    static let accent = Color(uiColor: .accent)
+    /// Money coming in, and only that.
+    static let positive = Color(uiColor: .positive)
+    static let negative = Color(uiColor: .negative)
+    static let negativeOnTile = Color(uiColor: .negativeOnTile)
+
+    /// Home's two colour tiles, and the text on them.
+    static let budgetTile = Color(uiColor: .budgetTile)
+    static let billTile = Color(uiColor: .billTile)
+    static let onTile = Color(uiColor: .onTile)
+    /// Text on an ink-filled button, like Add expense and Pay.
+    static let onInk = Color(light: 0xFFFFFF, dark: 0x1B1A2E)
 
     init(hex: UInt32) {
         self.init(uiColor: UIColor(hex: hex))
@@ -95,8 +108,26 @@ extension Color {
 }
 
 extension UIColor {
-    static let paper = UIColor(light: 0xF1F0EB, dark: 0x0E0E0D)
-    static let ink = UIColor(light: 0x141414, dark: 0xF2F2EE)
+    static let pageGradient = [
+        UIColor(light: 0xFFCFB4, dark: 0x3A1F3F),
+        UIColor(light: 0xFCD9EC, dark: 0x241A45),
+        UIColor(light: 0xD3E3FF, dark: 0x14244A),
+        UIColor(light: 0xD9F6EA, dark: 0x0F2F33),
+    ]
+    static let paper = pageGradient[0]
+    static let card = UIColor(light: 0xFFFFFF, dark: 0x2A2150)
+    static let glassFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.08) : UIColor.white.withAlphaComponent(0.66) }
+    static let glassEdge = UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.14) : UIColor.white.withAlphaComponent(0.95) }
+    static let ink = UIColor(light: 0x1B1F2A, dark: 0xF3F1FA)
+    static let inkSecondary = UIColor(light: 0x4E5262, dark: 0xB9B5CC)
+    static let accent = UIColor(light: 0xA8380A, dark: 0xFF8A5C)
+    static let positive = UIColor(light: 0x17704F, dark: 0x6FF0C0)
+    static let negative = UIColor(light: 0xB42318, dark: 0xFF9488)
+    /// Over-budget red on the lilac tile, deeper in light and paler in dark than `negative`.
+    static let negativeOnTile = UIColor(light: 0x7A1810, dark: 0xFFB3AA)
+    static let budgetTile = UIColor(light: 0xB9A2FF, dark: 0x4B32B8)
+    static let billTile = UIColor(light: 0xFF8A5C, dark: 0xB8441A)
+    static let onTile = UIColor(light: 0x1B1F2A, dark: 0xFFFFFF)
 
     convenience init(light: UInt32, dark: UInt32) {
         self.init { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) }
@@ -114,11 +145,11 @@ extension UIColor {
     }
 }
 
-/// The logo: two entries, the rule under them, and the total in green. Its proportions match
+/// The logo: two entries, the rule under them, and the total in the accent. Its proportions match
 /// `Branding/ledger-app-icon.svg` without the icon's background.
 struct LedgerMark: View {
     var entries = Color.ink
-    var total = Color.brand
+    var total = Color.accent
 
     var body: some View {
         GeometryReader { proxy in

@@ -76,6 +76,7 @@ struct CategoryHistoryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
             PeriodBar(period: $period)
+                .background(.ultraThinMaterial)
         }
     }
 

@@ -83,7 +83,7 @@ struct ContentView: View {
                 .tabItem { Label("Insights", systemImage: "chart.pie") }
                 .tag(AppTab.insights)
         }
-        .tint(.brand)
+        .tint(.accent)
         .foregroundStyle(Color.ink)
         .animation(.default, value: undoOffer)
         .environment(\.undoableDelete, UndoableDelete { undoOffer = $0 })

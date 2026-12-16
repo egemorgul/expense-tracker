@@ -34,10 +34,10 @@ struct BillRow: View {
             Button(action: pay) {
                 Text("Pay")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.onBrand)
+                    .foregroundStyle(Color.onInk)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 32)
-                    .background(Color.brand, in: Capsule())
+                    .background(Color.ink, in: Capsule())
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }

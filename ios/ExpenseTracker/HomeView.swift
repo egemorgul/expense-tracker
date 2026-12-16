@@ -73,10 +73,26 @@ struct HomeView: View {
                 BalancesSection(
                     balances: balances,
                     billsDue: bills.total(from: .main),
+                    spending: MonthSpending(total: monthExpenses.total, totals: monthExpenses.categoryTotals, categoriesByName: categoriesByName),
+                    showInsights: showInsights,
                     showHistory: { isShowingHistory = true },
                     addMoney: { sheet = .addMoney },
                     moveMoney: { sheet = .moveMoney }
                 )
+
+                Section {
+                    HomeTiles(
+                        budgetStatus: budgetStatus,
+                        nextBill: bills.first,
+                        today: today,
+                        editBudget: { sheet = .editBudget },
+                        openBill: { sheet = .editBill(EditRequest($0)) },
+                        addBill: { sheet = .addBill }
+                    )
+                    .bareRow()
+                }
+
+                AccountsSection(balances: balances)
 
                 PaymentSuggestionsSection(
                     suggestions: suggestions,
@@ -110,18 +126,6 @@ struct HomeView: View {
                     editBill: { sheet = .editBill(EditRequest($0)) }
                 )
 
-                BudgetSection(status: budgetStatus, editBudget: { sheet = .editBudget })
-
-                Section {
-                    MonthSummary(
-                        total: monthExpenses.total,
-                        totals: monthExpenses.categoryTotals,
-                        categoriesByName: categoriesByName,
-                        showInsights: showInsights
-                    )
-                }
-                .ledgerRows()
-
                 RecentExpensesSection(
                     expenses: expenses,
                     categoriesByName: categoriesByName,
@@ -131,10 +135,9 @@ struct HomeView: View {
             }
             .ledgerPage()
             .listSectionSpacing(16)
-            // An empty, solid bar rather than a hidden one, so the page scrolls under the paper and not
+            // An empty, frosted bar rather than a hidden one, so the page blurs under it and not
             // under the status bar. A large title would hold the date, but iOS 26 doesn't draw it here.
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Color.paper, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -245,10 +248,19 @@ struct HomeView: View {
 
 // MARK: - Sections
 
+/// This month's spending, for the ring on the main balance card.
+private struct MonthSpending {
+    let total: Decimal
+    let totals: [CategoryTotal]
+    let categoriesByName: [String: ExpenseCategory]
+}
+
 private struct BalancesSection: View {
     let balances: Balances
     /// The next payment of each unpaid bill paid from the main balance.
     let billsDue: Decimal
+    let spending: MonthSpending
+    let showInsights: () -> Void
     let showHistory: () -> Void
     let addMoney: () -> Void
     let moveMoney: () -> Void
@@ -258,18 +270,27 @@ private struct BalancesSection: View {
             MainBalanceCard(
                 balance: balances[.main],
                 billsDue: billsDue,
+                spending: spending,
+                showInsights: showInsights,
                 showHistory: showHistory,
                 addMoney: addMoney,
                 moveMoney: moveMoney
             )
             .bareRow()
+        }
+    }
+}
 
+private struct AccountsSection: View {
+    let balances: Balances
+
+    var body: some View {
+        Section {
             HStack(spacing: 12) {
                 AccountTile(account: .savings, caption: "Set aside", value: balances[.savings])
                 AccountTile(account: .cash, caption: "On hand", value: balances[.cash])
             }
             .bareRow()
-            .padding(.top, 12)
         }
     }
 }
@@ -285,14 +306,8 @@ private struct UpcomingBillsSection: View {
     let editBill: (Bill) -> Void
 
     var body: some View {
+        // With no bills there's nothing to list: the Next bill tile offers to add one.
         Section {
-            if bills.isEmpty {
-                Button(action: addBill) {
-                    Label("Add a bill to pay later", systemImage: "calendar.badge.clock")
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(Color.brand)
-                }
-            }
             ForEach(bills) { bill in
                 BillRow(bill: bill, category: categoriesByName[bill.categoryName], today: today) {
                     delete.pay(bill)
@@ -313,27 +328,6 @@ private struct UpcomingBillsSection: View {
                         .font(.subheadline.weight(.medium))
                 }
                 .textCase(nil)
-            }
-        }
-        .ledgerRows()
-    }
-}
-
-private struct BudgetSection: View {
-    /// Nil when there's no budget.
-    let status: BudgetStatus?
-    let editBudget: () -> Void
-
-    var body: some View {
-        Section {
-            if let status {
-                BudgetCard(status: status, edit: editBudget)
-            } else {
-                Button(action: editBudget) {
-                    Label("Set a budget", systemImage: "calendar.badge.plus")
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(Color.brand)
-                }
             }
         }
         .ledgerRows()
@@ -387,6 +381,8 @@ private struct MainBalanceCard: View {
     let balance: Decimal
     /// The next payment of each unpaid bill paid from the main balance.
     let billsDue: Decimal
+    let spending: MonthSpending
+    let showInsights: () -> Void
     let showHistory: () -> Void
     let addMoney: () -> Void
     let moveMoney: () -> Void
@@ -414,7 +410,7 @@ private struct MainBalanceCard: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableButtonStyle())
-                    .foregroundStyle(Color.brand)
+                    .foregroundStyle(Color.accent)
                     .accessibilityLabel("Balance history")
                 }
                 .frame(height: 24)
@@ -432,6 +428,12 @@ private struct MainBalanceCard: View {
                         .foregroundStyle(after < 0 ? Color.negative : Color.inkSecondary)
                 }
             }
+            Button(action: showInsights) {
+                SpendingRingView(total: spending.total, totals: spending.totals, categoriesByName: spending.categoriesByName)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableButtonStyle())
+            .accessibilityHint("Shows spending by category")
             HStack(spacing: 10) {
                 CardButton(title: "Add money", systemImage: "plus", action: addMoney)
                 CardButton(title: "Move money", systemImage: "arrow.left.arrow.right", action: moveMoney)
@@ -486,39 +488,3 @@ private struct AccountTile: View {
     }
 }
 
-private struct MonthSummary: View {
-    let total: Decimal
-    let totals: [CategoryTotal]
-    let categoriesByName: [String: ExpenseCategory]
-    let showInsights: () -> Void
-
-    var body: some View {
-        Button(action: showInsights) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Caption("Spent this month")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption.bold())
-                        .foregroundStyle(Color.inkSecondary)
-                        .accessibilityHidden(true)
-                }
-                Text(total.euros)
-                    .font(.money(.title, prominent: true))
-                    .foregroundStyle(Color.ink)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-                if !totals.isEmpty {
-                    CategoryShareBar(totals: totals, categoriesByName: categoriesByName)
-                }
-                Text("across \(totals.count) \(totals.count == 1 ? "category" : "categories")")
-                    .font(.caption)
-                    .foregroundStyle(Color.inkSecondary)
-            }
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressableButtonStyle())
-        .accessibilityHint("Shows spending by category")
-    }
-}

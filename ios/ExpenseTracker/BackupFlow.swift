@@ -135,7 +135,7 @@ struct BackupReminderCard: View {
             Spacer()
             Button("Back up now", action: backUp)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.brand)
+                .foregroundStyle(Color.accent)
                 .buttonStyle(PressableButtonStyle())
                 .frame(minHeight: 44)
         }

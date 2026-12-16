@@ -6,21 +6,48 @@ import SwiftUI
 enum CategoryColor: String, CaseIterable {
     case orange, blue, pink, green, purple, red, gray, teal, yellow, indigo, brown, mint
 
-    var color: Color {
+    /// Light keeps the shade that reads on the light glass; dark is brighter so it reads on the dusk.
+    var uiColor: UIColor {
         switch self {
-        case .orange: Color(hex: 0xE07A1F)
-        case .blue: Color(hex: 0x2F6FDB)
-        case .pink: Color(hex: 0xD6457C)
-        case .green: Color(hex: 0x2E9A57)
-        case .purple: Color(hex: 0x7D4FD8)
-        case .red: Color(hex: 0xD2402F)
-        case .gray: Color(hex: 0x84847E)
-        case .teal: Color(hex: 0x15958A)
-        case .yellow: Color(hex: 0xC99A06)
-        case .indigo: Color(hex: 0x4C55D1)
-        case .brown: Color(hex: 0x956640)
-        case .mint: Color(hex: 0x36AE92)
+        case .orange: UIColor(light: 0xC8650E, dark: 0xFF9F5A)
+        case .blue: UIColor(light: 0x2F6FDB, dark: 0x7FA2FF)
+        case .pink: UIColor(light: 0xD6457C, dark: 0xFF7FAE)
+        case .green: UIColor(light: 0x2E9A57, dark: 0x5BD68A)
+        case .purple: UIColor(light: 0x7D4FD8, dark: 0xB892FF)
+        case .red: UIColor(light: 0xD2402F, dark: 0xFF7B6E)
+        case .gray: UIColor(light: 0x84847E, dark: 0xA8A8A2)
+        case .teal: UIColor(light: 0x15958A, dark: 0x3FD6C6)
+        case .yellow: UIColor(light: 0x9A7600, dark: 0xF5C842)
+        case .indigo: UIColor(light: 0x4C55D1, dark: 0x9AA2FF)
+        case .brown: UIColor(light: 0x956640, dark: 0xD3A27A)
+        case .mint: UIColor(light: 0x1F8E75, dark: 0x5FE3C2)
         }
+    }
+
+    var color: Color {
+        Color(uiColor: uiColor)
+    }
+
+    /// Text and icons on a tile filled with this colour: white or ink, whichever stands out more.
+    var labelOnFill: Color {
+        let base = uiColor
+        return Color(uiColor: UIColor { traits in
+            let fill = base.resolvedColor(with: traits)
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            fill.getRed(&r, green: &g, blue: &b, alpha: &a)
+            func channel(_ c: CGFloat) -> CGFloat { c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+            let luminance = 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+            // Against white, (1.05) / (L + 0.05); against ink (luminance 0.0138), (L + 0.05) / 0.0638.
+            return 1.05 / (luminance + 0.05) >= (luminance + 0.05) / 0.0638 ? .white : UIColor(hex: 0x1B1F2A)
+        })
+    }
+
+    /// The wash behind a category's icon: light in light mode, a deep shade of the colour in dark.
+    var iconTint: Color {
+        let base = uiColor
+        return Color(uiColor: UIColor { traits in
+            base.resolvedColor(with: traits).withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.28 : 0.16)
+        })
     }
 }
 

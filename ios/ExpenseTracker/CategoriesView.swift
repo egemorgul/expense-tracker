@@ -67,7 +67,7 @@ struct CategoriesView: View {
                                 Button("Edit", systemImage: "pencil") {
                                     categoryBeingEdited = EditRequest(category)
                                 }
-                                .tint(.brand)
+                                .tint(.accent)
                             }
                             .id(category.name)
                             .deleteDisabled(!CategoryDeletion.isAllowed(

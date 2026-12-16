@@ -153,7 +153,7 @@ private struct UndoBanner: View {
                     offer = nil
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.brand)
+                .foregroundStyle(Color.accent)
                 .frame(minHeight: 44)
             }
             .padding(.horizontal, 18)
