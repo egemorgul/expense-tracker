@@ -62,15 +62,15 @@ private struct PaymentSuggestionRow: View {
                 .buttonStyle(.borderless)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.brand)
-                .accessibilityLabel("Record \(suggestion.merchant)")
+                .accessibilityLabel("Record \(suggestion.merchant), \(suggestion.displayAmount)")
 
             Button(action: dismiss) {
                 Image(systemName: "xmark")
                     .foregroundStyle(Color.inkSecondary)
-                    .frame(minWidth: 32, minHeight: 44)
+                    .frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("Dismiss \(suggestion.merchant)")
+            .accessibilityLabel("Dismiss \(suggestion.merchant), \(suggestion.displayAmount)")
         }
     }
 

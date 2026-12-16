@@ -216,6 +216,14 @@ extension Decimal {
         formatted(.currency(code: "EUR").sign(strategy: .always(showZero: false)))
     }
 
+    /// The amount as a form shows it for editing, with the region's decimal separator and no grouping,
+    /// so "25.21" reads "25,21" on a comma region and still reads back through `init(amountInput:)`.
+    func amountInputText(locale: Locale = .current) -> String {
+        // Plain Latin digits, as `init(amountInput:)` reads them, with a comma only where the region uses one.
+        let plain = "\(self)"
+        return locale.decimalSeparator == "," ? plain.replacingOccurrences(of: ".", with: ",") : plain
+    }
+
     /// Reads a typed amount with either "." or "," as the decimal separator, whatever the device
     /// region. Anything with more than two decimals, like "1.250", is rejected as ambiguous.
     init?(amountInput: String) {

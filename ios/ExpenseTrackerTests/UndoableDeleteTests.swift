@@ -158,4 +158,21 @@ final class UndoableDeleteTests: XCTestCase {
 
         XCTAssertEqual(store.pending, [suggestion])
     }
+
+    func testUndoingAQuickExpenseDeleteKeepsOrdersUnique() throws {
+        let first = QuickExpense(name: "Lime", amount: 1, categoryName: "Transport", account: .main, order: 0)
+        let last = QuickExpense(name: "Coffee", amount: 2, categoryName: "Food", account: .main, order: 1)
+        context.insert(first)
+        context.insert(last)
+        try context.save()
+
+        delete(last)
+        // A new button made meanwhile takes the next free order, which is the deleted one's.
+        context.insert(QuickExpense(name: "Bread", amount: 3, categoryName: "Food", account: .main, order: 1))
+        try context.save()
+        offers[0].undo()
+
+        let orders = try context.fetch(FetchDescriptor<QuickExpense>()).map(\.order)
+        XCTAssertEqual(Set(orders).count, 3, "Each button keeps its own place: \(orders)")
+    }
 }

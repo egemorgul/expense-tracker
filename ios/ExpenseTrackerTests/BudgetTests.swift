@@ -282,4 +282,16 @@ final class BudgetTests: XCTestCase {
 
         XCTAssertEqual(snapshot.topUps, [])
     }
+
+    func testPlanCoversOnlyDatesInsideItsPeriods() {
+        let calendar = Calendar(identifier: .gregorian)
+        let start = calendar.date(from: DateComponents(year: 2026, month: 12, day: 1))!
+        let ended = BudgetPlan(amount: 300, start: start, end: calendar.date(from: DateComponents(year: 2026, month: 12, day: 31))!)
+        let monthly = BudgetPlan(amount: 300, start: start, end: nil)
+
+        XCTAssertTrue(ended.covers(calendar.date(from: DateComponents(year: 2026, month: 12, day: 15))!, calendar: calendar))
+        XCTAssertFalse(ended.covers(calendar.date(from: DateComponents(year: 2027, month: 1, day: 2))!, calendar: calendar), "After its last day")
+        XCTAssertFalse(monthly.covers(calendar.date(from: DateComponents(year: 2026, month: 11, day: 20))!, calendar: calendar), "Before it starts")
+        XCTAssertTrue(monthly.covers(calendar.date(from: DateComponents(year: 2027, month: 3, day: 2))!, calendar: calendar), "A monthly plan repeats")
+    }
 }

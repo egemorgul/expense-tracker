@@ -79,7 +79,7 @@ struct BillFormView: View {
 
     init(editing bill: Bill? = nil) {
         self.bill = bill
-        _amountText = State(initialValue: bill.map { "\($0.amount)" } ?? "")
+        _amountText = State(initialValue: bill.map { $0.amount.amountInputText() } ?? "")
         _account = State(initialValue: bill?.account ?? .main)
         _categoryName = State(initialValue: bill?.categoryName ?? "")
         _note = State(initialValue: bill?.note ?? "")

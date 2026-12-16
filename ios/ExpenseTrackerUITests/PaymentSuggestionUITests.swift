@@ -8,7 +8,7 @@ final class PaymentSuggestionUITests: UITestCase {
 
     func testSuggestionsCanBeRecordedOpenedAndDismissed() {
         // A new shop asks for a category first.
-        let record = app.buttons["Record Carrefour 0613"].firstMatch
+        let record = app.buttons["Record Carrefour 0613, \(euros("25.21"))"]
         XCTAssertTrue(record.waitForExistence(timeout: 15))
         record.tap()
         XCTAssertTrue(app.staticTexts["Category for Carrefour 0613"].waitForExistence(timeout: 15))
@@ -16,25 +16,25 @@ final class PaymentSuggestionUITests: UITestCase {
         XCTAssertTrue(app.staticTexts["Carrefour 0613 \(euros("25.21")) added"].waitForExistence(timeout: 15))
 
         // The same shop again is one tap.
-        app.buttons["Record Carrefour 0613"].firstMatch.tap()
+        app.buttons["Record Carrefour 0613, \(euros("3.58"))"].tap()
         XCTAssertTrue(app.staticTexts["Carrefour 0613 \(euros("3.58")) added"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.staticTexts["Category for Carrefour 0613"].exists)
-        XCTAssertFalse(app.buttons["Record Carrefour 0613"].exists)
+        XCTAssertFalse(app.buttons["Record Carrefour 0613, \(euros("3.58"))"].exists)
 
         // Undo takes the expense away and brings the payment back.
         app.buttons["Undo"].tap()
-        let again = app.buttons["Record Carrefour 0613"]
+        let again = app.buttons["Record Carrefour 0613, \(euros("3.58"))"]
         XCTAssertTrue(again.waitForExistence(timeout: 15))
         again.tap()
         XCTAssertTrue(app.staticTexts["Carrefour 0613 \(euros("3.58")) added"].waitForExistence(timeout: 15))
 
         // A non-euro payment opens the form, for the euro amount.
-        app.buttons["Record Shop USA"].tap()
+        app.buttons["Record Shop USA, 10 USD"].tap()
         XCTAssertTrue(app.navigationBars["Add expense"].waitForExistence(timeout: 15))
         XCTAssertEqual(app.textFields["Note (optional)"].value as? String, "Shop USA (10 USD)")
         app.buttons["Cancel"].tap()
 
-        let dismiss = app.buttons["Dismiss Shop USA"]
+        let dismiss = app.buttons["Dismiss Shop USA, 10 USD"]
         XCTAssertTrue(dismiss.waitForExistence(timeout: 15))
         dismiss.tap()
         // A stray ✕ can be undone.

@@ -39,6 +39,11 @@ struct BudgetPlan: Codable, Equatable {
         return .active(DateInterval(start: monthStart(months), end: monthStart(months + 1)))
     }
 
+    /// Whether `date` falls in one of the plan's periods, which is when income dated then can top it up.
+    func covers(_ date: Date, calendar: Calendar = .current) -> Bool {
+        if case .active = timing(at: date, calendar: calendar) { true } else { false }
+    }
+
     /// `bills` are unpaid bills, each dated by when it's due. `topUps` are income added to the budget,
     /// each raising the period it's dated in.
     func status(spending: [BudgetSpending], bills: [BudgetSpending] = [], topUps: [BudgetSpending] = [], at date: Date, calendar: Calendar = .current) -> BudgetStatus {

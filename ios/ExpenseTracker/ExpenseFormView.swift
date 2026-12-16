@@ -28,7 +28,7 @@ struct ExpenseFormView: View {
     /// original amount in the note, since only the user knows what it came to in euros.
     init(balances: Balances, suggestion: PaymentSuggestion, onSaved: @escaping (String) -> Void) {
         self.init(balances: balances)
-        _amountText = State(initialValue: suggestion.isEuro ? "\(suggestion.amount)" : "")
+        _amountText = State(initialValue: suggestion.isEuro ? suggestion.amount.amountInputText() : "")
         _note = State(initialValue: suggestion.isEuro ? suggestion.merchant : "\(suggestion.merchant) (\(suggestion.displayAmount))")
         _date = State(initialValue: suggestion.date)
         self.onSaved = onSaved
@@ -37,7 +37,7 @@ struct ExpenseFormView: View {
     init(balances: Balances, editing expense: Expense? = nil) {
         self.balances = balances
         self.expense = expense
-        _amountText = State(initialValue: expense.map { "\($0.amount)" } ?? "")
+        _amountText = State(initialValue: expense.map { $0.amount.amountInputText() } ?? "")
         _account = State(initialValue: expense?.account ?? .main)
         _categoryName = State(initialValue: expense?.categoryName ?? "")
         _note = State(initialValue: expense?.note ?? "")

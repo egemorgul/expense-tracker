@@ -30,7 +30,7 @@ struct BalanceEntryView: View {
         self.isTransfer = isTransfer
         self.balances = balances
         self.entry = entry
-        _amountText = State(initialValue: entry.map { "\($0.amount)" } ?? "")
+        _amountText = State(initialValue: entry.map { $0.amount.amountInputText() } ?? "")
         _account = State(initialValue: entry?.destination ?? .main)
         _date = State(initialValue: entry?.date ?? .now)
         _isStartingBalance = State(initialValue: entry?.isStartingBalance ?? false)
@@ -44,6 +44,12 @@ struct BalanceEntryView: View {
     private var exceedsBalance: Bool {
         guard isTransfer, let amount else { return false }
         return amount > balances[account]
+    }
+
+    /// Only income dated inside a budget period can raise it, so the switch is hidden otherwise and a
+    /// hidden switch never saves as on.
+    private var canTopUpBudget: Bool {
+        !isStartingBalance && budgets.contains { $0.plan.covers(date) }
     }
 
     var body: some View {
@@ -91,7 +97,7 @@ struct BalanceEntryView: View {
                     }
                     .ledgerRows()
 
-                    if !isStartingBalance, !budgets.isEmpty {
+                    if canTopUpBudget {
                         Section {
                             Toggle("Also add to budget", isOn: $addsToBudget)
                         } footer: {
@@ -139,11 +145,13 @@ struct BalanceEntryView: View {
             entry.destinationName = account.rawValue
             entry.date = date
             entry.isStartingBalance = isStartingBalance
-            entry.addsToBudget = addsToBudget && !isStartingBalance
+            // A hidden switch keeps what was saved, so fixing a typo after the budget was removed
+            // doesn't quietly drop a top-up a later budget would count again.
+            entry.addsToBudget = !isStartingBalance && (canTopUpBudget ? addsToBudget : entry.addsToBudget)
         } else if isTransfer {
             modelContext.insert(BalanceEntry(amount: amount, source: account, destination: destination, date: .now))
         } else {
-            modelContext.insert(BalanceEntry(amount: amount, source: nil, destination: account, date: date, isStartingBalance: isStartingBalance, addsToBudget: addsToBudget && !isStartingBalance))
+            modelContext.insert(BalanceEntry(amount: amount, source: nil, destination: account, date: date, isStartingBalance: isStartingBalance, addsToBudget: addsToBudget && canTopUpBudget))
         }
         saveError = modelContext.saveNowFailure()
         guard saveError == nil else { return }

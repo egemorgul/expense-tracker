@@ -19,6 +19,7 @@ struct QuickExpensesSection: View {
                         QuickExpenseChip(quick: quick, category: categoriesByName[quick.categoryName]) {
                             record(quick)
                         }
+                        .contentShape(.contextMenuPreview, Capsule())
                         .contextMenu {
                             Button("Edit", systemImage: "pencil") { edit(quick) }
                             Button("Delete", systemImage: "trash", role: .destructive) { delete(quick) }
@@ -95,7 +96,7 @@ struct QuickExpenseFormView: View {
     init(editing quick: QuickExpense? = nil) {
         self.quick = quick
         _name = State(initialValue: quick?.name ?? "")
-        _amountText = State(initialValue: quick.map { "\($0.amount)" } ?? "")
+        _amountText = State(initialValue: quick.map { $0.amount.amountInputText() } ?? "")
         _categoryName = State(initialValue: quick?.categoryName ?? "")
         _account = State(initialValue: quick?.account ?? .main)
     }

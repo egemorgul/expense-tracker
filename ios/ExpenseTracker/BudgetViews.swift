@@ -121,7 +121,7 @@ struct BudgetFormView: View {
     init(editing budget: Budget?) {
         self.budget = budget
         let start = budget?.startDate ?? Calendar.current.startOfDay(for: .now)
-        _amountText = State(initialValue: budget.map { "\($0.amount)" } ?? "")
+        _amountText = State(initialValue: budget.map { $0.amount.amountInputText() } ?? "")
         _kind = State(initialValue: budget?.endDate == nil ? .monthly : .custom)
         _start = State(initialValue: start)
         _end = State(initialValue: budget?.endDate

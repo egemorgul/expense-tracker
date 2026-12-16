@@ -32,7 +32,14 @@ struct UndoableDelete {
 
     func callAsFunction(_ quick: QuickExpense) {
         let record = Backup.QuickExpenseRecord(quick)
-        delete(quick, message: "Quick add deleted") { try? record.makeQuickExpense() }
+        let context = quick.modelContext
+        delete(quick, message: "Quick add deleted") {
+            guard let restored = try? record.makeQuickExpense() else { return nil }
+            // A button made since may have taken this one's place, so it goes after the others.
+            let orders = (try? context?.fetch(FetchDescriptor<QuickExpense>()).map(\.order)) ?? []
+            if orders.contains(restored.order) { restored.order = (orders.max() ?? -1) + 1 }
+            return restored
+        }
     }
 
     /// Adds the quick add's expense, dated `date`. Undo takes away only that expense, so the button
@@ -60,7 +67,8 @@ struct UndoableDelete {
         offer(UndoOffer(message: "\(suggestion.merchant) \(suggestion.amount.euros) added") {
             if !expense.isDeleted {
                 context.delete(expense)
-                try? context.saveNow()
+                // Put the payment back only once its expense is gone, or recording it again would add it twice.
+                guard (try? context.saveNow()) != nil else { return }
             }
             store.insert(suggestion)
         })
